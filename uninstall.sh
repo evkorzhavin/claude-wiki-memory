@@ -47,7 +47,7 @@ fi
 
 # ── 3. remove slash commands ─────────────────────────────────────────────────
 log "Removing slash commands"
-for c in learn.md remember.md; do
+for c in learn.md remember.md compile.md flush-status.md; do
   if [[ -f "${COMMANDS_DIR}/${c}" ]]; then
     rm "${COMMANDS_DIR}/${c}"
     ok "removed: /${c%.md}"

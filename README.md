@@ -1,266 +1,189 @@
 # claude-wiki-memory
 
-> Двухслойная персистентная память для [Claude Code](https://claude.ai/code) — курируемая wiki в репозитории проекта плюс структурированная auto-memory в харнесе. Без векторной БД. Без фоновых сервисов. Без телеметрии.
+> Память для Claude Code, которая выглядит как папка с Markdown.
+>
+> Ни векторной БД, ни демонов на портах, ни телеметрии. Открыл репозиторий — через минуту агент знает то, что нужно знать о проекте. Через неделю работы — wiki сама пухнет от того, чему ты научил агента в боях.
 
 ```bash
 curl -sSL https://raw.githubusercontent.com/evkorzhavin/claude-wiki-memory/main/install.sh | bash
 ```
 
-Этого достаточно. Открой Claude Code в любом проекте — wiki подгружается на старте сессии, хуки сохраняют важные факты при её закрытии, slash-команды позволяют записать в память вручную в нужный момент.
+## В двух словах
 
-Документация полностью на русском. Скрипты/код — комментарии на английском, промпты к LLM выбираются через `CWM_LANGUAGE=ru` или `en`.
+Большинство «памяти для агента» работают так: захватываем всё, что агент делает, кладём в векторную БД, на следующей сессии достаём похожее. Это удобно ровно до тех пор, пока ты не открываешь дамп памяти и не видишь там 14 000 записей, половина — мусор, искать в этом нельзя, доверять — тем более.
 
----
+Эта система устроена иначе. Она исходит из того, что **понимание проекта — это написанный артефакт**, а не куча захваченных событий. У тебя в репозитории есть папка `knowledge/` с Markdown-статьями про архитектуру, биллинг, мобилку, gotchas. Этот wiki целиком грузится в каждую сессию агента — гарантированно, без эвристик. Сверху над этим — фоновый компилятор, который сам пишет статьи из накопленных дневных логов разговоров. И отдельный слой — формализация встроенной auto-memory Claude Code (тот самый каталог `~/.claude/projects/<id>/memory/`, который харнес уже использует), но с понятной структурой, командой `/learn` и нормальным гайдом по тому, что куда писать.
 
-## Содержание
+Получается двухслойная система: **командный wiki в git** + **личная auto-memory харнеса**. Они не конкурируют — у них разная аудитория и разный жизненный цикл.
 
-1. [Зачем ещё одна система памяти?](#зачем-ещё-одна-система-памяти)
-2. [Что она делает](#что-она-делает)
-3. [Pipeline (как всё связано)](#pipeline)
-4. [Установка](#установка)
-5. [Использование](#использование)
-6. [Конфигурация (env vars)](#конфигурация)
-7. [Документация](#документация)
-8. [Статус и лицензия](#статус)
+## Сравнение с альтернативами
 
----
+Я знаю две похожих системы:
+- [`claude-mem`](https://github.com/thedotmack/claude-mem) — авто-захват каждого действия, SQLite + Chroma, worker на `:37777`.
+- [`agentmemory`](https://github.com/rohitg00/agentmemory) — авто-захват через 12 хуков, BM25 + векторы + knowledge graph, ~21k строк кода, REST API на `:3111`.
 
-## Зачем ещё одна система памяти?
+Обе хороши в том, в чём они сильны. У них разные ставки.
 
-Сравнение с [`claude-mem`](https://github.com/thedotmack/claude-mem) и [`agentmemory`](https://github.com/rohitg00/agentmemory) — этот проект намеренно ставит **меньше инфраструктуры и больше дисциплины**.
-
-| | `claude-mem` | `agentmemory` | **claude-wiki-memory** |
+|  | `claude-mem` | `agentmemory` | **`claude-wiki-memory`** |
 |---|---|---|---|
-| Хранение | SQLite + Chroma vector DB | iii-engine + in-memory vector index | Markdown файлы в твоём репо |
-| Поиск | семантический (embeddings) | BM25 + vectors + KG | grep + контекстное окно LLM |
-| Захват | авто, каждый PostToolUse | авто, 12 хуков | flush на SessionEnd / PreCompact + ручной |
-| Фоновые сервисы | worker на `:37777` | сервисы на `:3111` и `:3113` | нет |
-| Зависимости | Bun + Python `uv` + Chroma | iii-engine + embedding model | `python3` + (опционально) `claude-agent-sdk` |
-| Гарантия загрузки | retrieval ≈ эвристика | retrieval ≈ эвристика | 100% — индекс инжектится дословно |
-| Лучше всего для | «помни всё» | «помни всё, локально» | «помни нужное, осознанно» |
+| Хранение | SQLite + Chroma | iii-engine + vector index | Markdown в твоём репо |
+| Поиск | embeddings | BM25 + vectors + KG | grep + LLM-контекст |
+| Захват | авто, каждый PostToolUse | авто, 12 хуков | на границах сессии + руками |
+| Фоновые сервисы | worker на порту | сервисы на портах | нет |
+| Зависимости | Bun + uv + Chroma | iii-engine + embedding-модель | `python3` + (опц.) `claude-agent-sdk` |
+| Артефакты в git | нет | нет | **да — wiki это и есть артефакт** |
+| Размер кодовой базы | ~? | ~21k строк | ~1.5k строк |
+| Лицензия | AGPL-3.0 | unspecified | MIT |
+| Подходит когда | «помни всё» | «помни всё, локально» | «помни нужное, осознанно» |
 
-Если ты доверяешь LLM фильтровать за тебя — выбери одну из двух других. Если хочешь курируемую базу знаний, которая *также* захватывает разговор когда есть смысл — это для тебя.
+Если веришь, что LLM сам отфильтрует тебе релевантное из тысяч событий — выбирай одну из тех двух. Если хочешь, чтобы то, что в памяти, проходило ревью в PR и читалось коллегой без специального инструмента — это сюда. Полное сравнение и честный список ситуаций, когда эту систему брать **не** стоит, в [`docs/vs-claude-mem-and-agentmemory.md`](docs/vs-claude-mem-and-agentmemory.md).
 
-Полное сравнение — [`docs/vs-claude-mem-and-agentmemory.md`](docs/vs-claude-mem-and-agentmemory.md).
+## Как это работает
 
----
-
-## Что она делает
-
-Два слоя работают параллельно:
+Два слоя живут параллельно, оба грузятся каждую сессию автоматически:
 
 ```
-┌────────────────────────────────────────────┬───────────────────────────────────────────┐
-│         СЛОЙ 1 — WIKI                      │      СЛОЙ 2 — AUTO-MEMORY                 │
-│         (живёт в твоём репо)               │      (живёт в ~/.claude/projects/<id>/)   │
-├────────────────────────────────────────────┼───────────────────────────────────────────┤
-│ knowledge/                                 │ memory/                                   │
-│ ├── index.md           ← точка входа       │ ├── MEMORY.md         ← точка входа       │
-│ ├── concepts/                              │ ├── feedback_*.md                         │
-│ │   ├── architecture.md                    │ ├── project_*.md                          │
-│ │   ├── billing.md                         │ ├── user_*.md                             │
-│ │   └── …                                  │ └── reference_*.md                        │
-│ ├── connections/                           │                                           │
-│ ├── daily/             ← сырые транскрипты │                                           │
-│ └── log.md                                 │                                           │
-│                                            │                                           │
-│ Грузит:    SessionStart hook → index.md    │ Грузит:    харнес Claude Code → MEMORY    │
-│ Обновляет: SessionEnd / PreCompact +       │ Обновляет: /learn (и ты руками)           │
-│            ручные правки                   │                                           │
-│ Хранит:    архитектуру, паттерны, фиксы    │ Хранит:    предпочтения, правила, статус  │
-│ В git:     да                              │ В git:     нет (per-machine)              │
-└────────────────────────────────────────────┴───────────────────────────────────────────┘
+┌─────────────────────────────────────────────┬─────────────────────────────────────────┐
+│       СЛОЙ 1 — WIKI (в репо)                │   СЛОЙ 2 — AUTO-MEMORY (в харнесе)     │
+├─────────────────────────────────────────────┼─────────────────────────────────────────┤
+│ <project>/knowledge/                        │ ~/.claude/projects/<id>/memory/         │
+│   index.md         ← навигация              │   MEMORY.md          ← индекс           │
+│   concepts/                                 │   feedback_*.md                         │
+│   connections/                              │   project_*.md                          │
+│   daily/           ← сырые транскрипты      │   user_*.md                             │
+│                                             │   reference_*.md                        │
+│                                             │                                         │
+│ Грузит: SessionStart hook → index.md        │ Грузит: сам Claude Code (см. ниже)      │
+│ Пишет:  flush.py → daily/, compile.py →     │ Пишет:  /learn (или ты руками)          │
+│         concepts/                           │                                         │
+│ Хранит: архитектура, паттерны, фиксы        │ Хранит: предпочтения, статус, кто ты    │
+│ В git:  да                                  │ В git:  нет (per-machine)               │
+└─────────────────────────────────────────────┴─────────────────────────────────────────┘
 ```
 
-Оба грузятся каждую сессию. Они не дублируют друг друга — у них разная аудитория (команда / агент) и разный жизненный цикл (проект / твоё взаимодействие с агентом). Полное описание архитектуры — [`ARCHITECTURE.md`](ARCHITECTURE.md).
+> **Важно про Слой 2.** Каталог `~/.claude/projects/<id>/memory/` — это **встроенный механизм Claude Code**, не наше изобретение. Харнес сам грузит `MEMORY.md` в системный промпт. Что предлагает claude-wiki-memory: понятную структуру (4 типа файлов), команду `/learn` для записи и гайд `docs/memory-types.md` про то, что туда класть. Если у тебя там уже что-то есть — система не сломает; шаблоны идут как примеры в `.claude/memory-examples/`, без перезаписи.
 
----
+Полная архитектура, со всеми «почему именно так» — в [`ARCHITECTURE.md`](ARCHITECTURE.md). Pipeline пошагово с диаграммами — в [`docs/how-it-works.md`](docs/how-it-works.md).
 
-## Pipeline
+## Pipeline в одной картинке
 
 ```
 Сессия Claude Code
     │
-    ├─ SessionStart hook ──► читает knowledge/index.md, инжектит как additionalContext
+    ├─ SessionStart  ──► читает knowledge/index.md, инжектит в systemPrompt
+    │                     (если индекс перерос лимит — добавляет видимое
+    │                      WARNING с инструкцией, как починить)
     │
     ├─ [ты работаешь]
     │
-    └─ SessionEnd hook  ──► читает transcript.jsonl, пишет в /tmp/cwm_flush_*
-                            запускает flush.py в фоне (detached)
-                                │
-                                ├─ вызывает Claude через claude-agent-sdk
-                                ├─ извлекает ключевые факты (или "FLUSH_OK" → выкидывает)
-                                ├─ дописывает в knowledge/daily/<дата>.md
-                                └─ если после 22:00 — запускает compile.py
-                                        │
-                                        └─ переписывает knowledge/concepts/*.md из daily-логов
+    └─ SessionEnd    ──► сохраняет последние 30 turns во временный файл,
+                         запускает flush.py в фоне (detached)
+                              │
+                              ├─ LLM решает: есть что запоминать или FLUSH_OK
+                              ├─ если есть — дописывает в knowledge/daily/<дата>.md
+                              ├─ пишет одну строку в .state/flush.log (наблюдаемость)
+                              └─ если 22:00 ИЛИ накопилось ≥3 нескомпилированных лога
+                                 → запускает compile.py в фоне
+                                       │
+                                       └─ переписывает knowledge/concepts/*.md
+                                          (курируемые блоки <!-- curated:start --> ...
+                                          сохраняются дословно)
 ```
 
-Плюс отдельно:
+## Защита от регрессии текста
 
-- **`/learn`** — захватить один сфокусированный урок из текущей сессии в нужное место.
-- **`/remember <query>`** — поискать что-то по обоим слоям памяти.
-- **`compile.py --all`** — пересобрать все daily-логи в wiki.
-- **`query.py "Как работает X?"`** — задать вопрос wiki из терминала.
-- **`lint.py`** — семь health-проверок (битые ссылки, сироты, устаревшие статьи, противоречия).
+Самое опасное место в системе — `compile.py`, который трогает уже написанные статьи. Поэтому:
 
----
+- **Курируемые блоки.** Заверни любые куски статьи в `<!-- curated:start -->...<!-- curated:end -->` — компилятор их не тронет. Восстановит дословно после прогона.
+- **Режим pending.** Запусти `compile.py --pending` (или `CWM_COMPILE_PENDING=1`) — драфты пишутся в `knowledge/_pending/`. Лог не помечается как обработанный. Ты смотришь дифф и сливаешь руками.
+- **Бэкап-снимок.** Если LLM попытается записать что-то вне `knowledge/` — это попадёт в `knowledge/compile-errors.log` как SECURITY-запись.
 
-## Установка
-
-### Вариант 1 — одной командой (рекомендуется)
+## Установка за одну команду
 
 ```bash
-cd /путь/к/твоему/проекту
+cd /твой/проект
 curl -sSL https://raw.githubusercontent.com/evkorzhavin/claude-wiki-memory/main/install.sh | bash
 ```
 
 Что произойдёт:
-1. Установятся три хука в `~/.claude/hooks/cwm-*.py`
-2. Установятся шесть скриптов в `~/.claude/memory-scripts/`
-3. Установятся две slash-команды в `~/.claude/commands/`
-4. В **текущей директории** появятся `knowledge/`, `daily/`, и (если ещё нет) `.claude/settings.json` с прописанными хуками
-5. Если `.claude/settings.json` уже есть — хуки **примерджатся** в него, остальные настройки не пострадают
+1. Хуки → `~/.claude/hooks/cwm-*.py`
+2. Скрипты движка → `~/.claude/memory-scripts/`
+3. Слэш-команды → `~/.claude/commands/{learn,remember,compile,flush-status}.md`
+4. В **текущей** директории появятся `knowledge/`, `daily/` и (если нет) `.claude/settings.json` с прописанными хуками
+5. Если `.claude/settings.json` уже был — хуки **примерджатся** в него аккуратно, остальные настройки не пострадают
 
-Установщик идемпотентен: повторный запуск обновит файлы хуков/скриптов на месте, но никогда не перезапишет твой контент.
+Идемпотентно. Перезапуск обновит код, но твой контент не тронет.
 
-### Вариант 2 — посмотреть скрипт перед запуском
+Опционально: `pip install claude-agent-sdk` — без него хуки и сама wiki-загрузка работают, но фоновый flush откатится к сохранению сырого транскрипта вместо LLM-суммаризации.
 
-```bash
-curl -sSL https://raw.githubusercontent.com/evkorzhavin/claude-wiki-memory/main/install.sh | less
-# если ок — запустить
-curl -sSL https://raw.githubusercontent.com/evkorzhavin/claude-wiki-memory/main/install.sh | bash
-```
+Полный гайд (ручная установка, кастомные пути, верификация) — [`INSTALL.md`](INSTALL.md).
 
-### Вариант 3 — через клон репо
+## Ежедневное использование
 
-```bash
-git clone https://github.com/evkorzhavin/claude-wiki-memory.git ~/src/claude-wiki-memory
-cd /путь/к/твоему/проекту
-~/src/claude-wiki-memory/install.sh
-```
-
-### Опционально: claude-agent-sdk
-
-Хуки сами по себе работают на чистом stdlib Python. Скрипты (`flush.py`, `compile.py`, `query.py`, проверка противоречий в `lint.py`) общаются с Claude через:
-
-```bash
-pip install claude-agent-sdk
-```
-
-Без него:
-- `flush.py` сохранит сырой фрагмент разговора в daily-лог (данные не теряются, просто без сжатия LLM)
-- `compile.py`, `query.py` и LLM-проверка в lint выйдут с предупреждением
-
-Wiki (Слой 1) и auto-memory (Слой 2) работают и без SDK — теряется только авто-суммаризация.
-
-Подробности об установке — [`INSTALL.md`](INSTALL.md).
-
----
-
-## Использование
-
-### Ежедневная работа — ничего не делать
-
-Открыл Claude Code в проекте — wiki подгрузилась автоматически. Поработал — закрыл сессию — flush в фоне извлёк ключевые факты в `daily/<дата>.md`. После 22:00 — compile перепишет статьи в `knowledge/concepts/`.
-
-### Когда нужно вручную
-
-| Команда | Когда использовать |
+| Что | Команда |
 |---|---|
-| `/learn` | После нетривиального бага, инцидента, неожиданного открытия — записать один урок |
-| `/remember <тема>` | Найти, что мы уже знаем по теме |
-| `python3 ~/.claude/memory-scripts/compile.py` | Принудительная компиляция daily-логов в wiki |
-| `python3 ~/.claude/memory-scripts/compile.py --all` | Пересобрать все логи с нуля |
-| `python3 ~/.claude/memory-scripts/query.py "вопрос"` | Спросить wiki из терминала |
-| `python3 ~/.claude/memory-scripts/lint.py --structural-only` | Быстрая структурная проверка (без LLM) |
-| `python3 ~/.claude/memory-scripts/lint.py` | Полная проверка с LLM (платная, найдёт противоречия) |
+| Записать урок из текущей сессии | `/learn` |
+| Найти что-то в памяти (grep + LLM-fallback) | `/remember <тема>` |
+| Принудительно скомпилировать | `/compile` (или `/compile --pending` для ревью) |
+| Посмотреть, как отрабатывает фоновый flush | `/flush-status` |
+| Спросить wiki из терминала | `python3 ~/.claude/memory-scripts/query.py "вопрос"` |
+| Health-check | `python3 ~/.claude/memory-scripts/lint.py --structural-only` |
 
-### Что писать руками
+Что писать руками: `knowledge/index.md` — главный файл, ≤8000 символов, видит каждая сессия. Замени scaffold на описание твоего проекта. Если индекс перерастёт лимит — на следующей же сессии увидишь WARNING прямо в контексте, с инструкцией.
 
-`knowledge/index.md` — главный файл. Замени scaffold на описание твоего проекта (≤8000 символов). Это файл, который агент видит на каждой сессии.
-
-Пример минимального `index.md`:
-
-```markdown
-# Wiki — my-app
-
-> Автоматически загружается в каждую сессию Claude Code.
-
-## Проект
-
-my-app — Next.js + Postgres SaaS. ~30k строк. Стек: Next.js 14, Drizzle ORM,
-Better Auth. Хостинг — Fly.io. ~1200 пользователей.
-
-## Концепты
-
-- [[architecture]] — структура модулей, границы web / worker / db
-- [[deployment]] — Fly.io, blue-green rollout, rollback
-- [[billing]] — Stripe, webhook flow
-- [[testing]] — Vitest + Playwright, CI matrix
-
-## Глубокие ресурсы
-
-- `README.md` — публичное описание
-- `CLAUDE.md` — правила агента
-- `Doc/runbook-deploy.md` — runbook деплоя
-
-## Последнее обновление
-
-2026-04-29: первичная установка.
-```
-
-Дальше — пиши. Через неделю-другую `compile.py` начнёт автоматически создавать статьи в `concepts/` из накопленных daily-логов.
-
-### Auto-memory (Слой 2)
-
-Файлы в `~/.claude/projects/<project-id>/memory/` ты пишешь либо через `/learn`, либо руками. Подробный гайд по типам (`user` / `feedback` / `project` / `reference`) и формату — [`docs/memory-types.md`](docs/memory-types.md). Что хорошо/плохо сохранять — [`docs/writing-good-memories.md`](docs/writing-good-memories.md).
-
----
+Подробный гайд по тому, **что** сохранять и **что не** — [`docs/writing-good-memories.md`](docs/writing-good-memories.md). Про четыре типа auto-memory (`feedback` / `project` / `user` / `reference`) — [`docs/memory-types.md`](docs/memory-types.md).
 
 ## Конфигурация
 
-Всё через переменные окружения. Дефолты разумные; ничего обязательного.
+Всё через переменные окружения. Дефолты разумные.
 
-| Переменная | По умолчанию | Назначение |
+| Переменная | По умолчанию | Что делает |
 |---|---|---|
-| `CWM_PROJECT_ROOT` | `$cwd` | Корень проекта (от него считаются остальные пути) |
-| `CWM_KNOWLEDGE_DIR` | `$root/knowledge` | Где лежит wiki |
+| `CWM_PROJECT_ROOT` | текущая папка | Корень проекта |
+| `CWM_KNOWLEDGE_DIR` | `$root/knowledge` | Где живёт wiki |
 | `CWM_DAILY_DIR` | `$root/daily` | Куда писать сырые daily-логи |
 | `CWM_SCRIPTS_DIR` | `~/.claude/memory-scripts` | Где живёт движок |
-| `CWM_MAX_INDEX_CHARS` | `8000` | Лимит символов для инжекта на старте сессии |
-| `CWM_MAX_TURNS` | `30` | Сколько turns брать из транскрипта при flush |
-| `CWM_MAX_TRANSCRIPT_CHARS` | `15000` | Лимит символов на flush |
-| `CWM_FLUSH_DEDUP_SECONDS` | `60` | Окно дедупа: пропускаем повторные flush одной сессии |
-| `CWM_COMPILE_AFTER_HOUR` | `22` | Час, после которого разрешён авто-compile |
-| `CWM_MIN_TURNS_SESSION_END` | `1` | Минимум turns для запуска flush из SessionEnd |
-| `CWM_MIN_TURNS_PRE_COMPACT` | `5` | Минимум turns для запуска flush из PreCompact |
+| `CWM_MAX_INDEX_CHARS` | `8000` | Лимит инжекта индекса. **Превышение видно агенту** |
+| `CWM_COMPILE_AFTER_HOUR` | `22` | После какого часа разрешено авто-compile |
+| `CWM_COMPILE_BACKLOG_THRESHOLD` | `3` | Сколько накопленных daily-логов запускают compile независимо от часа |
+| `CWM_COMPILE_PENDING` | unset | `1` → compile пишет в `_pending/`, не в основную wiki |
+| `CWM_FLUSH_DEDUP_SECONDS` | `60` | Окно дедупа повторных flush'ей одной сессии |
+| `CWM_MIN_TURNS_SESSION_END` | `1` | Порог запуска flush из SessionEnd |
+| `CWM_MIN_TURNS_PRE_COMPACT` | `5` | То же для PreCompact |
 | `CWM_MAX_FLUSH_TURNS` | `2` | Бюджет turns LLM на flush |
 | `CWM_MAX_COMPILE_TURNS` | `30` | Бюджет turns LLM на compile |
-| `CWM_MAX_QUERY_TURNS` | `15` | Бюджет turns LLM на query |
 | `CWM_LANGUAGE` | `en` | Язык LLM-промптов; `ru` для русского |
 
-Установить навсегда — `export CWM_LANGUAGE=ru` в `~/.bashrc` (или `~/.zshrc`).
+## Что система намеренно НЕ делает
 
----
+- **Не обещает «помнить всё».** Авто-захват срабатывает на границах сессии (close или PreCompact), а не на каждом tool call. Внутри прогоняется через LLM-фильтр, который чаще, чем нет, отвечает «нечего сохранять».
+- **Не векторизует.** Никаких embeddings, никакого BM25. Wiki целиком влезает в LLM-контекст; ranking делает сам LLM.
+- **Не имеет фоновых демонов.** Нет worker'а на порту, нет процесса-сторожа. Хуки срабатывают на события Claude Code; скрипты — по требованию или spawned-and-detached.
+- **Не пишет в репо ничего, кроме `knowledge/` и `daily/`.** Compile запускается с `cwd=knowledge/`, любая запись наружу логируется как SECURITY и подсвечивается.
+
+Если тебе нужны embeddings и автозахват тысяч событий — [`agentmemory`](https://github.com/rohitg00/agentmemory) или [`claude-mem`](https://github.com/thedotmack/claude-mem) делают это лучше. См. [`docs/vs-claude-mem-and-agentmemory.md`](docs/vs-claude-mem-and-agentmemory.md).
+
+## Зависимость от дисциплины
+
+Признаю честно: эта система требует, чтобы ты **читал и поддерживал свой wiki**. Не часто — раз в месяц триаж проблем от `lint.py` и пять минут на удаление протухших записей. Но если хочешь полностью «всё само и забыли» — это не оно. Авто-захват тут есть, но он намеренно консервативный, и финальное слово за человеком.
+
+Платишь дисциплиной — получаешь читаемую базу знаний в git, у которой нет тёмных уголков, и каждая сессия начинается с гарантированно полного контекста.
 
 ## Документация
 
-- [`ARCHITECTURE.md`](ARCHITECTURE.md) — как работают два слоя, за что отвечает каждый файл, почему сделано так
-- [`INSTALL.md`](INSTALL.md) — все варианты установки, верификация, кастомные пути
-- [`docs/how-it-works.md`](docs/how-it-works.md) — pipeline пошагово с диаграммами
-- [`docs/memory-types.md`](docs/memory-types.md) — `feedback` / `project` / `user` / `reference`, шпаргалка
-- [`docs/writing-good-memories.md`](docs/writing-good-memories.md) — что сохранять, что пропускать
-- [`docs/troubleshooting.md`](docs/troubleshooting.md) — типичные проблемы и решения
-- [`docs/vs-claude-mem-and-agentmemory.md`](docs/vs-claude-mem-and-agentmemory.md) — честное сравнение с двумя конкурентами
-
----
+- [`ARCHITECTURE.md`](ARCHITECTURE.md) — что и почему
+- [`INSTALL.md`](INSTALL.md) — все варианты установки + верификация
+- [`docs/how-it-works.md`](docs/how-it-works.md) — pipeline пошагово
+- [`docs/memory-types.md`](docs/memory-types.md) — `feedback` / `project` / `user` / `reference`
+- [`docs/writing-good-memories.md`](docs/writing-good-memories.md) — что записывать, чего не надо
+- [`docs/troubleshooting.md`](docs/troubleshooting.md) — что делать когда сломалось
+- [`docs/vs-claude-mem-and-agentmemory.md`](docs/vs-claude-mem-and-agentmemory.md) — сравнение
 
 ## Статус
 
-Это очищенная и обобщённая версия системы памяти, которая несколько месяцев работает на боевом русскоязычном SaaS. Паттерны, заложенные в неё, оплачены реальными багами.
+v0.2. Это очищенная и обобщённая версия системы, которая несколько месяцев работает на боевом русскоязычном SaaS. Паттерны оплачены реальными багами; ограничения, упомянутые выше, — найдены, не предположены.
 
-Это намеренно не фреймворк. Это маленькая горка Python и три хука Claude Code — всё читается за один присест. Дисциплину приноси свою; инструмент не лезет в твою работу.
+Это намеренно не фреймворк. Это горка Python в полторы тысячи строк и три хука Claude Code — читается за один заход.
 
 ## Лицензия
 

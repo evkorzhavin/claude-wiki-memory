@@ -3,15 +3,19 @@
 claude-wiki-memory — SessionStart hook.
 
 Reads the project's wiki index and injects it into Claude Code's session
-context as additionalContext. Pure I/O, no API calls, runs in <1 sec.
+context. Pure I/O, no API calls, runs in <1 sec.
 
-Resolves the project root in the following order:
-  1. CWM_PROJECT_ROOT environment variable (set by Claude Code's `cwd`)
-  2. The cwd field from hook stdin payload
+Behaviour when index.md exceeds CWM_MAX_INDEX_CHARS:
+  * The full content is NEVER silently truncated.
+  * A WARNING block is prepended to the injected context, telling the
+    LLM (and the user, via the visible system prompt) that the wiki has
+    grown past the safe limit and the reader is seeing only a head slice.
+  * A short remediation hint is included.
+
+Project root resolution order:
+  1. CWM_PROJECT_ROOT env var
+  2. cwd field from hook stdin payload
   3. Current working directory
-
-The wiki index lives at <project_root>/knowledge/index.md by default,
-overridable via CWM_INDEX_FILE.
 """
 import json
 import os
@@ -29,6 +33,27 @@ def resolve_project_root(hook_input: dict) -> Path:
     if cwd:
         return Path(cwd)
     return Path.cwd()
+
+
+def build_context(index_content: str) -> str:
+    base_header = "## Wiki — Project Knowledge Base"
+    if len(index_content) <= MAX_CHARS:
+        return f"{base_header}\n{index_content}"
+
+    overflow = len(index_content) - MAX_CHARS
+    warning = (
+        "> ⚠️  **Wiki index has overflowed the injection budget.**\n"
+        f"> Index size: {len(index_content)} chars · limit: {MAX_CHARS} · "
+        f"overflow: {overflow} chars.\n"
+        "> The text below is a *head slice* of `knowledge/index.md`. Sections "
+        "beyond the cut were dropped from the system prompt and the LLM cannot "
+        "see them until you read the file directly.\n"
+        "> Fix: shorten section descriptions, move detail into "
+        "`knowledge/concepts/`, or raise `CWM_MAX_INDEX_CHARS`. The full file "
+        "is at `knowledge/index.md`.\n"
+    )
+    head = index_content[:MAX_CHARS]
+    return f"{base_header}\n\n{warning}\n---\n\n{head}\n\n... (truncated — see warning above)"
 
 
 def main():
@@ -54,10 +79,7 @@ def main():
     if not index_content.strip():
         sys.exit(0)
 
-    context = f"## Wiki — Project Knowledge Base\n{index_content}"
-    if len(context) > MAX_CHARS:
-        context = context[:MAX_CHARS] + "\n\n... (truncated)"
-
+    context = build_context(index_content)
     output = {
         "hookSpecificOutput": {
             "hookEventName": "SessionStart",

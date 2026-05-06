@@ -87,10 +87,10 @@ ok "scripts installed"
 # ── 3. install slash commands ─────────────────────────────────────────────────
 log "Installing slash commands → ${COMMANDS_DIR}"
 mkdir -p "$COMMANDS_DIR"
-for c in learn remember; do
+for c in learn remember compile flush-status; do
   fetch "commands/${c}.md" "${COMMANDS_DIR}/${c}.md"
 done
-ok "/learn, /remember installed"
+ok "/learn, /remember, /compile, /flush-status installed"
 
 # ── 4. scaffold project ──────────────────────────────────────────────────────
 PROJECT_ROOT="$(pwd)"
@@ -191,10 +191,14 @@ ok "claude-wiki-memory installed"
 echo
 echo "Next steps:"
 echo "  1. Edit knowledge/index.md to describe your project (≤8000 chars)"
-echo "  2. Open Claude Code in ${PROJECT_ROOT} — the wiki loads automatically on session start"
-echo "  3. Use /learn to capture lessons, /remember to recall them"
-echo "  4. After a few sessions, run:  python3 ${SCRIPTS_DIR}/compile.py  to compile daily logs"
-echo "  5. Health check:               python3 ${SCRIPTS_DIR}/lint.py"
+echo "  2. Open Claude Code in ${PROJECT_ROOT} — the wiki loads at session start"
+echo "  3. Slash commands available:"
+echo "       /learn          — capture one lesson into the right place"
+echo "       /remember <q>   — search both memory layers (grep + LLM fallback)"
+echo "       /compile        — manually run the daily-log compiler"
+echo "       /flush-status   — see what the background flush is doing"
+echo "  4. Health check:               python3 ${SCRIPTS_DIR}/lint.py"
+echo "  5. Optional: pip install claude-agent-sdk    (for LLM summarization)"
 echo
 echo "Docs: ${REPO_URL}"
 echo
