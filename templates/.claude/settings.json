@@ -1,0 +1,40 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 ${HOME}/.claude/hooks/cwm-session-start.py",
+            "timeout": 15,
+            "statusMessage": "Loading wiki memory..."
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 ${HOME}/.claude/hooks/cwm-session-end.py",
+            "timeout": 10,
+            "statusMessage": "Saving session memory..."
+          }
+        ]
+      }
+    ],
+    "PreCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 ${HOME}/.claude/hooks/cwm-pre-compact.py",
+            "timeout": 10,
+            "statusMessage": "Saving context before compaction..."
+          }
+        ]
+      }
+    ]
+  }
+}
