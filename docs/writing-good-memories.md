@@ -1,195 +1,179 @@
-# Writing good memories
+# Как писать хорошие записи памяти
 
-A memory you'll be glad you wrote in six months has three properties:
+Запись памяти, которой ты будешь рад через полгода, имеет три свойства:
 
-1. **Specific.** Names the file / function / flag / decision, not "be careful with the
-   billing code."
-2. **Justified.** Has a `**Why:**` line so future-you can judge edge cases.
-3. **Bounded.** Has a `**How to apply:**` line so future-you knows where the rule stops.
+1. **Конкретная.** Называет файл / функцию / флаг / решение, не «осторожнее с биллинговым кодом».
+2. **Обоснованная.** Имеет строку `**Why:**`, чтобы будущее-ты могло судить о граничных случаях.
+3. **Ограниченная.** Имеет строку `**How to apply:**`, чтобы будущее-ты знало, где правило перестаёт действовать.
 
-Most of the rest of this document is corollaries.
-
----
-
-## What to save
-
-### ✅ Save: things paid for in real time
-
-- A bug that took half a day to find. Save the *cause*, not the fix — the fix is in the
-  diff. The cause is what the next person needs.
-- A decision that surprised the team or required a meeting to make. Save what was
-  considered and rejected, not just the chosen option.
-- A correction the user issued more than once. The second time is the signal.
-
-### ✅ Save: surprising correctness
-
-- An unconventional approach the user explicitly endorsed.
-- "This looks wrong but it's actually right because [hidden constraint]."
-- A test that catches a bug class you wouldn't have thought to test for.
-
-### ✅ Save: external context
-
-- "We use Linear for bugs because Jira is the parent company's system and we don't
-  have access."
-- "The CI is set up this way because of [legacy thing]; don't 'fix' it."
-
-### ❌ Skip: things that are already on disk
-
-- File paths, function names, schema layouts → `grep`.
-- Recent commits → `git log`.
-- Code patterns → reading the code is faster than reading a memo about the code.
-- Anything in `CLAUDE.md` already.
-
-### ❌ Skip: ephemeral state
-
-- Current conversation context.
-- "What we're about to do." That's a TODO list, not memory.
-- A bug you're mid-fix on. Wait until it's fixed and you understand it.
-
-### ❌ Skip: vague instructions
-
-- "Be careful." → with what, exactly?
-- "Use best practices." → which ones, and where do they conflict?
-- "Don't break things." → that's not a memory, that's a sigh.
+Большая часть остальной этой статьи — следствия из этого.
 
 ---
 
-## The `**Why:**` line is the most important line
+## Что сохранять
 
-Compare:
+### ✅ Сохранять: вещи, оплаченные реальным временем
 
-> Always use `--legacy-peer-deps` for npm install.
+- Баг, на поиск которого ушло полдня. Сохрани *причину*, не фикс — фикс в дифе. Причина — то, что нужно следующему.
+- Решение, удивившее команду или потребовавшее встречи. Сохрани, что рассматривалось и было отклонено, не только выбранный вариант.
+- Коррекция, которую пользователь выдал больше одного раза. Второй раз — это сигнал.
 
-That's an incantation. The next time `npm install` fails for a *different* reason,
-the agent applies this rule blindly and it doesn't help.
+### ✅ Сохранять: удивительная правильность
 
-Now:
+- Нестандартный подход, который пользователь явно одобрил.
+- «Выглядит криво, но это правильно из-за [скрытое ограничение]».
+- Тест, который ловит класс багов, о котором ты не подумал бы тестировать.
 
-> Always use `--legacy-peer-deps` for npm install.
+### ✅ Сохранять: внешний контекст
+
+- «Мы используем Linear для багов, потому что Jira принадлежит головной компании, и у нас нет доступа».
+- «CI настроен так из-за [legacy-вещь]; не „исправлять"».
+
+### ❌ Пропускать: вещи, которые уже на диске
+
+- Пути, имена функций, схема БД → `grep`.
+- Недавние коммиты → `git log`.
+- Паттерны кода — читать код быстрее, чем читать запись о коде.
+- Что-то, уже в `CLAUDE.md`.
+
+### ❌ Пропускать: эфемерное состояние
+
+- Контекст текущего разговора.
+- «Что мы сейчас собираемся сделать». Это TODO-лист, не память.
+- Баг, который ты в процессе фикса. Подожди, пока пофиксишь и поймёшь.
+
+### ❌ Пропускать: размытые инструкции
+
+- «Будь осторожен». → с чем именно?
+- «Используй best practices». → какие, и где они конфликтуют?
+- «Не сломай». → это не запись памяти, это вздох.
+
+---
+
+## Строка `**Why:**` — самая важная строка
+
+Сравни:
+
+> Всегда используй `--legacy-peer-deps` для npm install.
+
+Это магическое заклинание. Когда `npm install` упадёт следующий раз по *другой* причине, агент применит правило вслепую, и оно не поможет.
+
+Теперь:
+
+> Всегда используй `--legacy-peer-deps` для npm install.
 >
-> **Why:** `react-latex-next` declares an incompatible React peer-dep. Without the flag,
-> install fails on every CI run.
+> **Why:** `react-latex-next` декларирует несовместимый peer-dep React. Без флага
+> install падает на каждом CI-прогоне.
 >
-> **How to apply:** for `npm install` in this project's root only. If the project ever
-> drops `react-latex-next`, delete this memory.
+> **How to apply:** для `npm install` только в корне этого проекта. Если проект
+> когда-нибудь дропнет `react-latex-next`, удалить эту запись.
 
-Now the future agent has:
-- A specific failure mode to recognize.
-- A scope (this project's root, not its sub-tools).
-- An expiry condition (the dependency goes away).
+Теперь у будущего агента есть:
+- Конкретный режим отказа для распознавания.
+- Скоуп (корень этого проекта, не подинструменты).
+- Условие истечения (зависимость уходит).
 
-The same body length, ten times the leverage.
+Та же длина тела, в десять раз больше рычага.
 
 ---
 
-## The `**How to apply:**` line is the second most important
+## Строка `**How to apply:**` — вторая по важности
 
-Memories without scope drift into being unconditional rules. The `**How to apply:**`
-line is where you write the boundary explicitly.
+Записи без скоупа дрейфуют в безусловные правила. Строка `**How to apply:**` — то место, где ты пишешь границу явно.
 
-Common shapes:
+Типичные формы:
 
-- **Codebase scope.** "When editing `lib/billing/*`." / "Only for the mobile codebase."
-- **Action scope.** "Before running migrations on prod." / "When deploying to staging."
-- **State scope.** "Until we ship the new auth flow." / "Until 2026-03-12, then delete."
-- **User scope.** "When the user is debugging." / "When the user explicitly asks for production."
+- **Скоуп кодовой базы.** «Когда правишь `lib/billing/*`». / «Только для mobile-кодовой базы».
+- **Скоуп действия.** «Перед прогоном миграций на проде». / «Когда деплоишь на staging».
+- **Скоуп состояния.** «Пока мы не зашипим новый auth flow». / «До 2026-03-12, потом удалить».
+- **Скоуп пользователя.** «Когда пользователь дебажит». / «Когда пользователь явно просит про прод».
 
-Without scope, you'll find rules contradicting each other a year in.
-
----
-
-## Don't save the obvious
-
-A bad memory:
-
-> The codebase uses Drizzle ORM.
-
-That's in `package.json`. Save the things `package.json` doesn't say:
-
-> When generating Drizzle migrations, always run `npm run db:generate -- --custom`
-> for schema changes touching the `users` table.
->
-> **Why:** the `users` table has a column whose type Drizzle's introspection gets
-> wrong (text vs. uuid); custom mode lets us write the SQL by hand.
->
-> **How to apply:** any migration touching `users.id` or `users.email`.
-
-The first version is trivia. The second is hard-won knowledge.
+Без скоупа через год найдёшь правила, противоречащие друг другу.
 
 ---
 
-## One memory per file
+## Не сохраняй очевидное
 
-If a memory needs more than one `**Why:**` or covers multiple scopes, split it.
+Плохая запись:
 
-Symptom: your `description:` line ends up with "and." That's two memories.
+> Кодовая база использует Drizzle ORM.
 
-Bad:
+Это в `package.json`. Сохраняй то, чего `package.json` не говорит:
+
+> При генерации миграций Drizzle всегда запускай `npm run db:generate -- --custom`
+> для изменений схемы, затрагивающих таблицу `users`.
+>
+> **Why:** в таблице `users` есть колонка, тип которой Drizzle интроспекция определяет
+> неправильно (text vs uuid); custom mode позволяет писать SQL руками.
+>
+> **How to apply:** любая миграция, затрагивающая `users.id` или `users.email`.
+
+Первая версия — банальность. Вторая — выстраданное знание.
+
+---
+
+## Одна запись на файл
+
+Если записи нужно больше одного `**Why:**` или она покрывает несколько скоупов — раздели.
+
+Симптом: твоя строка `description:` заканчивается «и». Это две записи.
+
+Плохо:
 ```markdown
 ---
-name: Deploy and migration rules
-description: Use safe-deploy.sh for deploys and run migrations against staging first
+name: Правила деплоя и миграций
+description: Используй safe-deploy.sh для деплоев и прогоняй миграции на staging первым
 type: feedback
 ---
 ```
 
-Better — two files:
+Лучше — два файла:
 
 ```markdown
 ---
-name: Deploy via safe-deploy.sh
-description: Production deploys use safe-deploy.sh, never direct docker compose
+name: Деплой через safe-deploy.sh
+description: Прод-деплои через safe-deploy.sh, никогда напрямую docker compose
 type: feedback
 ---
 ```
 
 ```markdown
 ---
-name: Migrations land in staging first
-description: All schema migrations run on staging for 24h before prod
+name: Миграции сначала на staging
+description: Все миграции схемы прогоняются на staging 24 часа до прода
 type: feedback
 ---
 ```
 
-The cost is two files instead of one. The benefit is each rule has its own scope and
-its own decay condition.
+Цена — два файла вместо одного. Польза — у каждого правила свой скоуп и своё условие decay.
 
 ---
 
-## Wiki vs memory: which to use
+## Wiki vs память: куда что класть
 
-| If… | …it goes here |
+| Если… | …идёт сюда |
 |---|---|
-| It's true for the team, not just you | `knowledge/` (wiki) |
-| It's a code pattern or architectural fact | `knowledge/concepts/` |
-| It's a war story / lesson from an incident | `references/learned-patterns.md` (in repo) |
-| It's a fix recipe for a specific symptom | `FIXES.md` |
-| It's about *how to work with you* specifically | `memory/feedback_*.md` |
-| It's about who you are | `memory/user_*.md` |
-| It's the current state of the project right now | `memory/project_*.md` |
-| It's an external resource pointer | `memory/reference_*.md` |
+| Это верно для команды, не только для тебя | `knowledge/` (wiki) |
+| Это паттерн кода или архитектурный факт | `knowledge/concepts/` |
+| Это история-войны / урок из инцидента | `references/learned-patterns.md` (в репо) |
+| Это рецепт фикса для конкретного симптома | `FIXES.md` |
+| Это о том, *как работать с тобой* конкретно | `memory/feedback_*.md` |
+| Это о том, кто ты | `memory/user_*.md` |
+| Это текущее состояние проекта прямо сейчас | `memory/project_*.md` |
+| Это указатель на внешний ресурс | `memory/reference_*.md` |
 
-When in doubt, prefer the wiki. Memories that should have been wiki articles get
-duplicated across team members and rot independently. Wiki articles that should have
-been memories pollute PRs with personal-preference noise.
+Когда сомневаешься — предпочитай wiki. Записи памяти, которые должны были быть статьями wiki, дублируются по членам команды и гниют независимо. Статьи wiki, которые должны были быть памятью, засоряют PR личным шумом.
 
 ---
 
-## Maintenance
+## Поддержка
 
-Memory rots. Schedule (or just do it):
+Память гниёт. Запланируй (или просто делай):
 
-- **Weekly:** open `MEMORY.md`, read every line. Anything that doesn't apply anymore →
-  delete the file, delete the line.
-- **Per project milestone:** review `project_*.md` files. Most should expire when the
-  milestone ships.
-- **Yearly:** look at `feedback_*.md` files. The ones that are *still* relevant are the
-  load-bearing ones — make sure their `**Why:**` lines are still accurate.
+- **Еженедельно:** открой `MEMORY.md`, прочитай каждую строку. Что не применимо больше → удали файл, удали строку.
+- **На milestone проекта:** ревью `project_*.md`. Большинство должно истечь, когда milestone зашипится.
+- **Раз в год:** посмотри `feedback_*.md`. Те, что *всё ещё* актуальны — load-bearing; убедись, что их строки `**Why:**` ещё точны.
 
-The cost of stale memories is invisible: future-Claude applies a rule that no longer
-holds, you don't notice because the rule still kind-of-works, and your reasoning gets
-quietly worse over months. Pruning is the only defence.
+Цена устаревших записей — невидима: будущий Claude применяет правило, которое больше не верно, ты не замечаешь, потому что правило всё ещё как бы работает, и твоё рассуждение тихо ухудшается за месяцы. Прунинг — единственная защита.
 
-A good rule of thumb: if `MEMORY.md` ever has a line you don't immediately recognize,
-either re-read the file (and decide it's still useful) or delete both the line and
-the file.
+Хорошее правило: если в `MEMORY.md` строка, которую ты сразу не узнаёшь — либо перечитай файл (и реши, что он ещё полезен), либо удали и строку, и файл.

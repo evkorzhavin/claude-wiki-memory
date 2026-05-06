@@ -1,51 +1,44 @@
-# How it works
+# Как это работает
 
-A walkthrough of what happens at every step of the memory pipeline. Read this if you
-want to understand the system well enough to debug it when it misbehaves, or to lift
-parts of it for your own design.
+Подробное описание того, что происходит на каждом шаге pipeline памяти. Читай это, если хочешь понять систему достаточно, чтобы дебажить её, когда она ломается, или чтобы заимствовать части для своего дизайна.
 
 ---
 
-## The five things that ever happen
+## Пять вещей, которые вообще происходят
 
-Anything in this system is one of:
+Всё в этой системе — одно из:
 
-1. **Session starts.** The `SessionStart` hook injects `knowledge/index.md` into the
-   LLM's context.
-2. **Session ends or compacts.** The `SessionEnd` (or `PreCompact`) hook captures the
-   transcript and spawns a background `flush.py`.
-3. **`flush.py` runs in the background.** Calls Claude, extracts key facts, appends
-   them to today's daily log. Maybe schedules `compile.py`.
-4. **`compile.py` runs (scheduled or manual).** Reads accumulated daily logs, rewrites
-   `knowledge/concepts/*.md`.
-5. **A human writes to memory directly.** Via `/learn`, by editing files in `memory/`,
-   or by editing wiki articles by hand.
+1. **Стартует сессия.** `SessionStart` хук инжектит `knowledge/index.md` в контекст LLM.
+2. **Сессия закрывается или компактится.** `SessionEnd` (или `PreCompact`) хук захватывает транскрипт и запускает `flush.py` в фоне.
+3. **`flush.py` работает в фоне.** Вызывает Claude, извлекает ключевые факты, дописывает их в сегодняшний daily-лог. Может запланировать `compile.py`.
+4. **`compile.py` работает (по расписанию или вручную).** Читает накопленные daily-логи, переписывает `knowledge/concepts/*.md`.
+5. **Человек пишет в память напрямую.** Через `/learn`, редактируя файлы в `memory/`, или редактируя статьи wiki руками.
 
-Everything else — `query.py`, `lint.py`, `/remember` — is a derivative of these.
+Всё остальное — `query.py`, `lint.py`, `/remember` — производное от этого.
 
 ---
 
-## 1. Session start
+## 1. Старт сессии
 
 ```
-You open Claude Code in <project>
+Ты открываешь Claude Code в <project>
     │
     ▼
-Claude Code reads <project>/.claude/settings.json
+Claude Code читает <project>/.claude/settings.json
     │
     ▼
-Sees:  hooks.SessionStart[].hooks[].command
+Видит:  hooks.SessionStart[].hooks[].command
     │
     ▼
-Runs:  python3 ~/.claude/hooks/cwm-session-start.py
-    │   stdin = JSON like {"session_id": "...", "transcript_path": "...", "cwd": "..."}
+Запускает:  python3 ~/.claude/hooks/cwm-session-start.py
+    │   stdin = JSON вида {"session_id": "...", "transcript_path": "...", "cwd": "..."}
     │
     ▼
-The hook:
-    1. Resolves project root (env var → cwd from stdin → os.getcwd())
-    2. Reads <root>/knowledge/index.md
-    3. Truncates to 8000 chars
-    4. Writes JSON to stdout:
+Хук:
+    1. Резолвит project root (env var → cwd из stdin → os.getcwd())
+    2. Читает <root>/knowledge/index.md
+    3. Обрезает до 8000 символов
+    4. Пишет JSON в stdout:
        {
          "hookSpecificOutput": {
            "hookEventName": "SessionStart",
@@ -54,205 +47,164 @@ The hook:
        }
     │
     ▼
-Claude Code prepends this to the system prompt for the new session.
+Claude Code добавляет это в начало system prompt новой сессии.
 ```
 
-The whole thing is pure I/O. No subprocess. No API call. Should run in well under
-a second on any reasonable filesystem.
+Целиком — чистый I/O. Никакого subprocess. Никакого API-вызова. Должен работать заметно меньше секунды на любой нормальной файловой системе.
 
-If `index.md` doesn't exist, the hook exits 0 silently. Sessions still work — they
-just don't have the wiki preloaded.
+Если `index.md` нет — хук тихо выходит с кодом 0. Сессии всё ещё работают, просто без preloaded wiki.
 
-### Why the index, not the whole wiki
+### Почему индекс, а не вся wiki
 
-You can fit ~25 article summaries into 8000 chars. You cannot fit 25 full articles —
-even into 100k. The index is a *map* the agent uses to decide what to `Read` when a
-question comes up. Trying to preload the whole wiki would crowd out everything else
-in context.
+В 8000 символов можно впихнуть ~25 саммари статей. Нельзя впихнуть 25 полных статей — даже в 100k. Индекс — это *карта*, по которой агент решает, что `Read`, когда возникает вопрос. Попытка предзагрузить всю wiki вытеснила бы всё остальное из контекста.
 
 ---
 
-## 2. Session ends (or context is about to be compacted)
+## 2. Сессия закрывается (или контекст вот-вот будет сжат)
 
 ```
-Claude Code closes / about to /compact
+Claude Code закрывается / собирается /compact
     │
     ▼
-Runs:  python3 ~/.claude/hooks/cwm-session-end.py     (or cwm-pre-compact.py)
+Запускает:  python3 ~/.claude/hooks/cwm-session-end.py     (или cwm-pre-compact.py)
     │   stdin = {"session_id": "...", "transcript_path": "/path/to/conversation.jsonl", ...}
     │
     ▼
-The hook:
-    1. Reads transcript JSONL — last 30 turns by default
-    2. Builds a Markdown blob of last ~15k chars
-    3. Writes to /tmp/cwm_flush_XXXXX.md
-    4. Spawns:
+Хук:
+    1. Читает transcript JSONL — последние 30 turns по умолчанию
+    2. Собирает Markdown-блоб последних ~15k символов
+    3. Пишет в /tmp/cwm_flush_XXXXX.md
+    4. Запускает:
          python3 ~/.claude/memory-scripts/flush.py /tmp/cwm_flush_XXXXX.md <session_id>
-       with start_new_session=True (its own process group)
-       and CWM_INVOKED_BY=memory_flush in the env (recursion guard)
-    5. Exits — does NOT wait for flush.py
+       с start_new_session=True (своя process group)
+       и CWM_INVOKED_BY=memory_flush в env (recursion guard)
+    5. Выходит — НЕ ждёт flush.py
 ```
 
-The hook's job is to **survive Claude Code closing**. By the time the hook returns,
-flush.py is already detached and running. If you `Ctrl-C` Claude Code, flush.py keeps
-going.
+Задача хука — **пережить закрытие Claude Code**. К моменту, когда хук возвращается, flush.py уже отделён и работает. Если ты Ctrl-C'аешь Claude Code — flush.py продолжает работать.
 
-### Why two hooks for the same logic
+### Зачем два хука для одной логики
 
-`SessionEnd` fires when you close the conversation cleanly. But if Claude Code
-auto-compacts your context (which discards the transcript before SessionEnd would
-fire), you'd lose everything. `PreCompact` is the safety net — it fires *before*
-compaction, captures what's there, and uses a higher turn threshold (5 vs 1) to avoid
-flushing trivial short sessions.
+`SessionEnd` срабатывает, когда ты закрываешь разговор чисто. Но если Claude Code авто-компактит твой контекст (что выкидывает транскрипт до того, как сработает SessionEnd), ты бы потерял всё. `PreCompact` — страховочная сетка: срабатывает *до* компакции, захватывает что есть, и использует более высокий порог turns (5 vs 1), чтобы не флашить тривиальные короткие сессии.
 
 ---
 
-## 3. flush.py runs in the background
+## 3. flush.py работает в фоне
 
 ```
 flush.py <context_file> <session_id>
     │
     ▼
-1. Dedup check: was this session_id flushed in the last 60 seconds?
-   ├─ YES → delete tempfile, exit
-   └─ NO  → continue
+1. Дедуп: эта session_id флашилась за последние 60 секунд?
+   ├─ ДА → удалить tempfile, выйти
+   └─ НЕТ → продолжить
     │
     ▼
-2. Read tempfile, delete it
+2. Прочитать tempfile, удалить его
     │
     ▼
-3. Call Claude via claude-agent-sdk:
-   prompt = "extract key facts from this conversation, or reply FLUSH_OK"
+3. Вызвать Claude через claude-agent-sdk:
+   prompt = "извлеки ключевые факты из этого разговора, или ответь FLUSH_OK"
    max_turns = 2
-   no tools
+   без инструментов
     │
     ▼
-4. Got the result:
-   ├─ "FLUSH_OK"  → record the dedup, exit (no append to daily log)
-   └─ structured  → append to <project>/daily/<today>.md with file lock
+4. Получили результат:
+   ├─ "FLUSH_OK"  → записать в дедуп, выйти (в daily не пишем)
+   └─ structured  → дописать в <project>/daily/<сегодня>.md под file lock
     │
     ▼
-5. Past 22:00 (configurable)?
-   ├─ NO  → exit
-   └─ YES → if today's daily log hash differs from last compile,
-            spawn compile.py in background. Skip if a compile is already running
-            (flock-based check).
+5. После 22:00 (настраивается)?
+   ├─ НЕТ  → выйти
+   └─ ДА → если хеш сегодняшнего daily-лога отличается от последнего compile,
+            запустить compile.py в фоне. Пропустить, если compile уже работает
+            (flock-based проверка).
 ```
 
-### Why the dedup window
+### Зачем dedup window
 
-If you open and close a session quickly, or `/compact` fires immediately followed
-by closing the session, you'd flush twice with overlapping turn ranges. The dedup
-window keeps that from filling up your daily log with redundant material.
+Если открыть и закрыть сессию быстро, или если `/compact` сработал и сразу за ним закрытие сессии — флашнёшь дважды с пересекающимися диапазонами turns. Окно дедупа защищает daily-лог от заполнения избыточным материалом.
 
-### Why `FLUSH_OK` matters
+### Почему `FLUSH_OK` важен
 
-This is the system's **first noise filter**. The LLM is given clear instructions to
-return one literal word if nothing in the conversation is worth remembering. Without
-this, every session — including ones spent helping you write a one-line bash command —
-adds an entry to the daily log, and your wiki accumulates trivia.
+Это **первый фильтр шума** в системе. LLM получает чёткую инструкцию вернуть одно литеральное слово, если в разговоре нечего запоминать. Без этого каждая сессия — включая ту, где ты помог написать однострочную bash-команду — добавляла бы запись в daily-лог, и wiki накапливала бы ерунду.
 
-In practice the LLM returns `FLUSH_OK` for ~30-50% of short sessions. Hence the
-emphasis on it being a *literal* word rather than a structured "no" — easier for the
-LLM to comply with reliably.
+На практике LLM возвращает `FLUSH_OK` для ~30-50% коротких сессий. Отсюда упор на то, что ответ — *литеральное* слово, а не структурированное «нет»: для LLM это надёжнее.
 
-### Why a separate daily file per day
+### Зачем отдельный daily-файл на каждый день
 
-Two reasons:
+Две причины.
 
-1. **Compile is incremental.** It only re-processes daily logs whose hash changed.
-   Per-day granularity is the natural unit.
-2. **Roll-back-ability.** If compile produces a bad article, you can `git diff` to
-   see the source daily log and re-run compile manually with `--file`.
+1. **Compile инкрементальный.** Он переобрабатывает только daily-логи, чей хеш изменился. Per-day гранулярность — естественная единица.
+2. **Откатываемость.** Если compile произвёл плохую статью, ты можешь сделать `git diff`, увидеть исходный daily-лог и перезапустить compile вручную через `--file`.
 
 ---
 
-## 4. compile.py rewrites the wiki
+## 4. compile.py переписывает wiki
 
 ```
 compile.py [--all | --file <path> | --dry-run]
     │
     ▼
-1. flock(.compile.lock) — bail if another compile is running
+1. flock(.compile.lock) — выйти, если другой compile работает
     │
     ▼
-2. Decide what to compile:
-   ├─ --all       → every daily log
-   ├─ --file path → just that one
-   └─ default     → daily logs whose hash differs from compiled_hashes in state.json
+2. Решить, что компилить:
+   ├─ --all       → каждый daily-лог
+   ├─ --file path → конкретный
+   └─ default     → daily-логи, чей хеш отличается от compiled_hashes в state.json
     │
     ▼
-3. Snapshot all .ts/.tsx/.js/.json/.md/.py files in PROJECT_ROOT (security check)
+3. Snapshot всех .ts/.tsx/.js/.json/.md/.py в PROJECT_ROOT (security check)
     │
     ▼
-4. For each daily log:
-     a. Read existing wiki (full content of knowledge/)
-     b. Read project context (CLAUDE.md, README.md, optional)
-     c. Call Claude via SDK with permission_mode=acceptEdits, cwd=knowledge/
+4. Для каждого daily-лога:
+     a. Прочитать существующую wiki (полное содержимое knowledge/)
+     b. Прочитать project context (CLAUDE.md, README.md, опционально)
+     c. Вызвать Claude через SDK с permission_mode=acceptEdits, cwd=knowledge/
         max_turns = 30, allowed_tools = [Read, Write, Edit, Glob, Grep]
-        Prompt: "extract 2-7 concepts, write them as articles, update the index"
-     d. Re-snapshot file tree; if any file outside knowledge/ was created/modified,
-        log a SECURITY entry to compile-errors.log (defence in depth)
-     e. Update state.json: compiled_hashes[date_str] = file_hash(daily_log)
+        Промпт: "извлеки 2-7 концепций, напиши их как статьи, обнови индекс"
+     d. Re-snapshot дерева; если файл вне knowledge/ был создан/изменён —
+        SECURITY-запись в compile-errors.log (defence in depth)
+     e. Обновить state.json: compiled_hashes[date_str] = file_hash(daily_log)
     │
     ▼
-5. Release lock, exit
+5. Освободить lock, выйти
 ```
 
-### Why permission_mode=acceptEdits
+### Зачем permission_mode=acceptEdits
 
-Compile is fully automated — it has to accept its own edits or it would deadlock
-asking the user. The risk (the agent edits something it shouldn't) is mitigated by
-running with `cwd=knowledge/` so relative paths stay scoped, plus the pre/post
-file-tree snapshot.
+Compile полностью автоматизирован — он должен принимать собственные правки, иначе deadlock'нется на запросе подтверждения у пользователя. Риск (агент редактирует то, что не должен) митигируется запуском с `cwd=knowledge/` (относительные пути остаются в скоупе) плюс pre/post snapshot дерева файлов.
 
-### Why max 30 turns
+### Почему максимум 30 turns
 
-Compile may need to read the existing wiki, write 5-7 new articles, edit 2-3 existing
-ones, and update the index. That's a few dozen tool calls. 30 is a generous ceiling;
-typical compiles finish in 10-15.
+Compile может понадобиться прочитать существующую wiki, написать 5-7 новых статей, отредактировать 2-3 существующих, обновить индекс. Это несколько десятков tool calls. 30 — щедрый потолок; типичная компиляция укладывается в 10-15.
 
 ---
 
-## 5. Manual writes
+## 5. Ручные записи
 
-The pipeline is good but not infallible. The four manual paths exist for what it
-misses:
+Pipeline хорош, но не безошибочен. Четыре ручных пути существуют для того, что он пропускает:
 
-- **`/learn`** — "this lesson is worth keeping; don't wait for SessionEnd to maybe
-  catch it." The slash command tells Claude to pick the single most non-obvious thing
-  from the recent turns and file it in the right place (wiki article, memory entry,
-  or `learned-patterns.md`).
+- **`/learn`** — «этот урок стоит сохранить; не жди SessionEnd, который может его пропустить». Slash-команда говорит Claude взять самую неочевидную вещь из последних turns и записать её в правильное место (статью wiki, запись памяти, или `learned-patterns.md`).
 
-- **Editing `memory/*.md` by hand** — for things the agent shouldn't have seen at all.
-  Credentials. Personal preferences. "I'm trying to wean myself off `console.log`."
-  These never go through the LLM at all.
+- **Редактирование `memory/*.md` руками** — для вещей, которые агент вообще не должен видеть. Учётки. Личные предпочтения. «Я пытаюсь отвыкнуть от `console.log`». Они никогда не проходят через LLM.
 
-- **Editing `knowledge/concepts/*.md` by hand** — for cases where you understand a
-  subsystem better than any compile pass would. Run `compile.py --all` afterwards if
-  you want the LLM to integrate your edits with daily logs.
+- **Редактирование `knowledge/concepts/*.md` руками** — для случаев, когда ты понимаешь подсистему лучше, чем любой compile-проход. Запусти `compile.py --all` после, если хочешь, чтобы LLM интегрировал твои правки с daily-логами.
 
-- **`/remember <query>`** — search both layers. This is *not* an LLM call by default;
-  it's grep + Read. The slash command's prompt instructs Claude to do a structured
-  search and pick the 1-3 most relevant entries.
+- **`/remember <query>`** — поиск по обоим слоям. Это *не* LLM-вызов по умолчанию; это grep + Read. Промпт slash-команды инструктирует Claude сделать структурированный поиск и выбрать 1-3 самых релевантных записи.
 
 ---
 
-## What you should re-read at 3am when something is broken
+## Что перечитать в 3 ночи, когда что-то сломалось
 
-1. The hook is what fires on session boundaries. If wiki isn't loading, check
-   `~/.claude/hooks/cwm-session-start.py` exists and is executable, and that
-   `<project>/.claude/settings.json` references it.
+1. **Хук срабатывает на границах сессии.** Если wiki не загружается — проверь, что `~/.claude/hooks/cwm-session-start.py` существует и исполняемый, и что `<project>/.claude/settings.json` ссылается на него.
 
-2. The flush is what writes daily logs. If logs aren't appearing, check:
-   - Is `claude-agent-sdk` installed? (`pip show claude-agent-sdk`)
-   - Are flushes actually firing? Add `print` statements; flush runs detached so its
-     stderr goes to `/dev/null` by default.
-   - Is the dedup window swallowing them? Check `~/.claude/memory-scripts/.state/last-flush.json`.
+2. **Flush пишет daily-логи.** Если логи не появляются — проверь:
+   - Установлен ли `claude-agent-sdk`? (`pip show claude-agent-sdk`)
+   - Срабатывает ли flush на самом деле? Добавь `print` стейтменты; flush работает detached, его stderr идёт в `/dev/null` по умолчанию.
+   - Не съедает ли их dedup window? Глянь `~/.claude/memory-scripts/.state/last-flush.json`.
 
-3. The compile is what produces wiki articles. If articles aren't being created,
-   run `compile.py --dry-run` to see if it thinks anything needs compiling, then
-   `compile.py --file daily/<date>.md` to compile a specific log and watch the output.
+3. **Compile производит статьи wiki.** Если статьи не создаются — запусти `compile.py --dry-run` чтобы увидеть, что он считает нужным компилировать, потом `compile.py --file daily/<дата>.md`, чтобы скомпилировать конкретный лог и посмотреть на вывод.
 
-4. The lint is what catches structural problems. Run `lint.py --structural-only`
-   regularly; it's free.
+4. **Lint ловит структурные проблемы.** Запускай `lint.py --structural-only` регулярно — он бесплатный.

@@ -3,7 +3,7 @@
 # claude-wiki-memory — installer
 #
 # Two run modes:
-#   curl -sSL https://raw.githubusercontent.com/evkorzhavin/memory/main/install.sh | bash
+#   curl -sSL https://raw.githubusercontent.com/evkorzhavin/claude-wiki-memory/main/install.sh | bash
 #   ./install.sh           (when run from a clone of the repo)
 #
 # Behaviour:
@@ -18,8 +18,8 @@
 
 set -euo pipefail
 
-REPO_URL="https://github.com/evkorzhavin/memory"
-RAW_BASE="https://raw.githubusercontent.com/evkorzhavin/memory/main"
+REPO_URL="https://github.com/evkorzhavin/claude-wiki-memory"
+RAW_BASE="https://raw.githubusercontent.com/evkorzhavin/claude-wiki-memory/main"
 HOOKS_DIR="${HOME}/.claude/hooks"
 SCRIPTS_DIR="${HOME}/.claude/memory-scripts"
 COMMANDS_DIR="${HOME}/.claude/commands"

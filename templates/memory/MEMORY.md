@@ -1,16 +1,16 @@
 # Memory Index
 
-This file is auto-loaded by Claude Code into every session's system prompt.
-Keep it under ~200 lines. Each entry is one line: `- [Title](file.md) — one-sentence hook.`
+Этот файл автоматически загружается Claude Code в systemPrompt каждой сессии.
+Держи его меньше ~200 строк. Каждая запись — одна строка: `- [Заголовок](file.md) — крючок одним предложением.`
 
 ## User
-- (empty — write to `user_*.md` what you'd want every future Claude to know about you)
+- (пусто — пиши в `user_*.md` то, что хочешь, чтобы любой будущий Claude знал о тебе)
 
-## Feedback (rules of engagement)
-- (empty — write to `feedback_*.md` corrections and confirmed approaches)
+## Feedback (правила взаимодействия)
+- (пусто — пиши в `feedback_*.md` коррекции и подтверждённые подходы)
 
-## Project (current state, deadlines, decisions)
-- (empty — write to `project_*.md` what is true *right now*)
+## Project (текущее состояние, дедлайны, решения)
+- (пусто — пиши в `project_*.md` то, что верно *прямо сейчас*)
 
-## Reference (external systems)
-- (empty — write to `reference_*.md` pointers to dashboards, trackers, etc.)
+## Reference (внешние системы)
+- (пусто — пиши в `reference_*.md` указатели на дашборды, трекеры и т.п.)

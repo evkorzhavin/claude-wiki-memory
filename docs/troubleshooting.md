@@ -1,80 +1,75 @@
-# Troubleshooting
+# Решение проблем
 
-If something is broken, work top-to-bottom. Most issues are install-time and surface in
-the first session.
+Если что-то сломалось — иди сверху вниз. Большинство проблем — install-time и всплывают на первой сессии.
 
 ---
 
-## Wiki isn't loading at session start
+## Wiki не грузится на старте сессии
 
-**Symptom:** I open Claude Code and the agent doesn't seem to know about my project.
+**Симптом:** открываю Claude Code, и агент будто не знает о моём проекте.
 
-### Check 1: hook is installed
+### Проверка 1: хук установлен
 
 ```bash
 ls -la ~/.claude/hooks/cwm-session-start.py
 ```
 
-Should exist and be executable. If not:
+Должен существовать и быть исполняемым. Если нет:
 
 ```bash
-curl -sSL https://raw.githubusercontent.com/evkorzhavin/memory/main/install.sh | bash
+curl -sSL https://raw.githubusercontent.com/evkorzhavin/claude-wiki-memory/main/install.sh | bash
 ```
 
-### Check 2: hook is registered
+### Проверка 2: хук зарегистрирован
 
 ```bash
 cat .claude/settings.json | python3 -c "import json,sys; print(json.load(sys.stdin)['hooks'].get('SessionStart'))"
 ```
 
-Should print a list with a command pointing to `cwm-session-start.py`. If empty or
-missing, re-run the installer.
+Должно вывести список с командой, указывающей на `cwm-session-start.py`. Если пусто или отсутствует — перезапусти установщик.
 
-### Check 3: index.md exists and isn't empty
+### Проверка 3: index.md существует и не пуст
 
 ```bash
 ls -la knowledge/index.md
 wc -c knowledge/index.md
 ```
 
-If `wc -c` shows 0, the hook bails (intentional). Write something into `index.md`.
+Если `wc -c` показывает 0 — хук выходит молча (намеренно). Напиши что-нибудь в `index.md`.
 
-### Check 4: hook actually fires
+### Проверка 4: хук реально срабатывает
 
-Open a new session and run:
+Открой новую сессию и запусти:
 
 ```bash
 ~/.claude/hooks/cwm-session-start.py < /dev/null
 ```
 
-You should see JSON on stdout with `"hookSpecificOutput"`. If you see nothing, the
-hook is bailing — likely no `index.md` in `cwd`.
+Должен увидеть JSON в stdout с `"hookSpecificOutput"`. Если ничего не выводится — хук молча выходит, скорее всего нет `index.md` в `cwd`.
 
-### Check 5: cwd at session start is your project
+### Проверка 5: cwd на старте сессии — это твой проект
 
-If you opened Claude Code from a parent directory, `cwd` won't be your project. Either
-set `CWM_PROJECT_ROOT` in your environment or open Claude Code from inside the project.
+Если ты открыл Claude Code из родительской директории — `cwd` будет не твой проект. Либо установи `CWM_PROJECT_ROOT` в окружении, либо открывай Claude Code изнутри проекта.
 
 ---
 
-## Daily logs aren't appearing
+## Daily-логи не появляются
 
-**Symptom:** I work for hours, close sessions, and `daily/` is empty.
+**Симптом:** работаю часами, закрываю сессии, а `daily/` пустой.
 
-### Check 1: SessionEnd hook is registered
+### Проверка 1: SessionEnd хук зарегистрирован
 
 ```bash
 cat .claude/settings.json | python3 -c "import json,sys; print(json.load(sys.stdin)['hooks'].get('SessionEnd'))"
 ```
 
-### Check 2: claude-agent-sdk is installed
+### Проверка 2: claude-agent-sdk установлен
 
 ```bash
 pip show claude-agent-sdk
 ```
 
-Without it, `flush.py` falls back to saving the raw fragment — but only if it actually
-fires. Try invoking it directly:
+Без него `flush.py` откатывается к сохранению сырого фрагмента — но только если действительно срабатывает. Попробуй вызвать его напрямую:
 
 ```bash
 echo "**user**: hello\n**assistant**: hi" > /tmp/test_flush.md
@@ -82,184 +77,163 @@ python3 ~/.claude/memory-scripts/flush.py /tmp/test_flush.md test_session_id
 ls daily/
 ```
 
-If `daily/<today>.md` appeared, the script works — the hook isn't getting through.
+Если `daily/<сегодня>.md` появился — скрипт работает, проблема в том, что хук до него не доходит.
 
-### Check 3: dedup is swallowing flushes
+### Проверка 3: dedup съедает flush'ы
 
 ```bash
 cat ~/.claude/memory-scripts/.state/last-flush.json
 ```
 
-If the same session_id appears repeatedly, you might be triggering many flushes within
-the 60-second dedup window. Increase `CWM_FLUSH_DEDUP_SECONDS` or close-and-reopen
-sessions less aggressively.
+Если одна и та же session_id повторяется — возможно, ты триггеришь много flush'ей в окне 60 секунд. Увеличь `CWM_FLUSH_DEDUP_SECONDS` или закрывай-открывай сессии менее агрессивно.
 
-### Check 4: hook bailed early
+### Проверка 4: хук вышел рано
 
-Common reasons:
-- `transcript_path` was empty in the hook input. (Known Claude Code edge case for
-  `PreCompact`.) Manifests as silent no-op.
-- `MIN_TURNS_SESSION_END=1` not met — needs at least one turn. Almost always true,
-  but if you ran one tool call and closed, it might not be.
+Типичные причины:
+- `transcript_path` был пустым во входе хука. (Известный edge case Claude Code для `PreCompact`.) Проявляется как silent no-op.
+- `MIN_TURNS_SESSION_END=1` не достигнут — нужен хотя бы один turn. Почти всегда верно, но если сделал один tool call и закрыл — может не выполниться.
 
-### Check 5: Claude Code didn't run the hook at all
+### Проверка 5: Claude Code не запускал хук вообще
 
-Look at Claude Code's own logs. The harness will surface hook errors if they
-occurred. If hooks ran but `flush.py` exited fast, add `print` statements to
-`session-end.py` and check `~/.claude/logs/` (or wherever your harness writes).
+Посмотри логи самого Claude Code. Харнес обычно показывает ошибки хуков. Если хуки запустились, но `flush.py` быстро вышел — добавь `print` стейтменты в `session-end.py` и проверь `~/.claude/logs/` (или куда твой харнес пишет).
 
 ---
 
-## Compile is failing
+## Compile падает
 
-**Symptom:** `compile.py` returns "FAIL (see compile-errors.log)" or runs but
-no articles appear.
+**Симптом:** `compile.py` возвращает «FAIL (см. compile-errors.log)» или работает, но статьи не появляются.
 
-### Check 1: error log
+### Проверка 1: лог ошибок
 
 ```bash
 cat knowledge/compile-errors.log
 ```
 
-This is where every failure lands.
+Сюда попадает каждый сбой.
 
-### Check 2: lock file stuck
+### Проверка 2: лок-файл застрял
 
-If a previous compile crashed, the lock might not have been released:
+Если предыдущий compile упал, лок мог не освободиться:
 
 ```bash
 ls -la ~/.claude/memory-scripts/.state/.compile.lock
 ```
 
-If it exists and you're sure no compile is running:
+Если он есть и ты уверен, что compile не работает:
 
 ```bash
 rm ~/.claude/memory-scripts/.state/.compile.lock
 ```
 
-### Check 3: state.json says "already compiled"
+### Проверка 3: state.json говорит «уже скомпилировано»
 
 ```bash
 cat ~/.claude/memory-scripts/.state/state.json
 ```
 
-If `compiled_hashes` has the date and the hash matches, compile thinks it's done.
-Force re-compile:
+Если `compiled_hashes` содержит дату и хеш совпадает — compile считает, что закончил. Принудительная перекомпиляция:
 
 ```bash
-python3 ~/.claude/memory-scripts/compile.py --file daily/<date>.md
+python3 ~/.claude/memory-scripts/compile.py --file daily/<дата>.md
 ```
 
-### Check 4: agent wrote outside knowledge/
+### Проверка 4: агент писал вне knowledge/
 
 ```bash
 grep SECURITY knowledge/compile-errors.log
 ```
 
-If you see entries here, the LLM tried to edit files outside the wiki dir despite the
-constraint. The compile still proceeded, but you should:
-1. Inspect what was written outside (probably small or unintended).
-2. Revert if needed.
-3. Tighten the system prompt in `compile.py` if this becomes recurring.
+Если тут есть записи — LLM пытался редактировать файлы вне директории wiki, несмотря на ограничение. Compile всё равно прошёл, но стоит:
+1. Проверить, что было записано вне (вероятно, мелочь или непреднамеренное).
+2. Откатить, если нужно.
+3. Ужесточить system prompt в `compile.py`, если это повторяется.
 
 ---
 
-## Recursion: hooks firing each other endlessly
+## Рекурсия: хуки запускают друг друга бесконечно
 
-**Symptom:** something runs forever, or your session feels frozen.
+**Симптом:** что-то крутится вечно, или сессия зависает.
 
-The recursion guard is `CWM_INVOKED_BY` (and legacy `CLAUDE_INVOKED_BY`). Every
-script that calls `claude-agent-sdk` sets it; every hook checks it. If you patched
-the hooks and forgot the check, you can blow up the system.
+Recursion guard — `CWM_INVOKED_BY` (и legacy `CLAUDE_INVOKED_BY`). Каждый скрипт, который вызывает `claude-agent-sdk`, ставит его; каждый хук проверяет. Если ты патчил хуки и забыл проверку — можешь развалить систему.
 
 ```bash
-# Restore the originals:
-curl -sSL https://raw.githubusercontent.com/evkorzhavin/memory/main/install.sh | bash
+# Восстановить оригиналы:
+curl -sSL https://raw.githubusercontent.com/evkorzhavin/claude-wiki-memory/main/install.sh | bash
 ```
 
-If the system is currently stuck:
+Если система прямо сейчас залипла:
 
 ```bash
-# Find runaway flush/compile:
+# Найти runaway flush/compile:
 ps aux | grep -E "flush\.py|compile\.py"
-# Kill them all:
+# Прибить всех:
 pkill -f "flush.py|compile.py"
 ```
 
-Then check why: did you customize the hooks? Roll your changes back and re-add them
-incrementally, testing the guard each time.
+Потом разберись, почему: ты кастомизировал хуки? Откати правки и добавляй их инкрементально, тестируя guard на каждом шаге.
 
 ---
 
-## Lint reports a million issues
+## Lint выдаёт миллион ошибок
 
-**Symptom:** Hundreds of broken links / orphans / sparse articles.
+**Симптом:** сотни битых ссылок / сирот / малых статей.
 
-This is normal early on. The wiki is grown from daily logs over weeks. Don't try to
-fix everything at once — pick one check at a time:
+Это нормально на ранних стадиях. Wiki выращивается из daily-логов недели. Не пытайся починить всё сразу — бери по одной проверке за раз:
 
 ```bash
-# Free, structural — start here.
+# Бесплатные структурные — начни тут.
 python3 ~/.claude/memory-scripts/lint.py --structural-only
 ```
 
-Order I recommend:
-1. **Broken links** — fix or delete. Should be 0 in steady state.
-2. **Sparse articles** — these are stubs. Either flesh out or delete.
-3. **Stale articles** — re-run compile. Should fix automatically.
-4. **Uncompiled logs** — run compile.
-5. **Orphan pages** — these are usually fine. An article with no inbound links may
-   just be a recently-created concept that the index hasn't caught up to. Add a
-   reference in `index.md`.
-6. **Missing backlinks** — pedantic. Address only if you genuinely use the graph.
-7. **Contradictions** (LLM check) — read the report, decide which version is right,
-   update or delete.
+Порядок, который рекомендую:
+1. **Битые ссылки** — починить или удалить. В steady state должно быть 0.
+2. **Малые статьи** — это стабы. Раскрыть или удалить.
+3. **Устаревшие статьи** — перезапустить compile. Должно починиться автоматически.
+4. **Нескомпилированные логи** — запустить compile.
+5. **Страницы-сироты** — обычно ок. Статья без входящих ссылок может быть просто свежесозданной концепцией, до которой не дошёл индекс. Добавь ссылку в `index.md`.
+6. **Отсутствующие back-links** — педантично. Адресуй, только если реально пользуешься графом.
+7. **Противоречия** (LLM проверка) — прочитай отчёт, реши, какая версия правильная, обнови или удали.
 
 ---
 
-## Memory is too noisy / picking up junk
+## Память слишком шумная / собирает мусор
 
-**Symptom:** Your auto-memory `MEMORY.md` is full of weird captures.
+**Симптом:** твой auto-memory `MEMORY.md` забит странными захватами.
 
-The auto-memory under `~/.claude/projects/<id>/memory/` is *not* auto-captured by
-this system — it's owned by Claude Code's own harness. If junk is appearing there,
-it's the harness writing it, not us.
+Auto-memory под `~/.claude/projects/<id>/memory/` *не* захватывается этой системой автоматически — он принадлежит самому харнесу Claude Code. Если там появляется мусор — это пишет харнес, не мы.
 
-What this system does write:
-- `knowledge/daily/<date>.md` — auto-captured conversation summaries via flush.
-- `knowledge/concepts/*.md` — synthesized articles via compile.
+Что эта система реально пишет:
+- `knowledge/daily/<дата>.md` — авто-захваченные саммари разговоров через flush.
+- `knowledge/concepts/*.md` — синтезированные статьи через compile.
 
-If those are noisy:
+Если они шумные:
 
-1. **Tighten the flush prompt.** Open `~/.claude/memory-scripts/flush.py`, find the
-   `FLUSH_PROMPT_*` template, make the "if nothing important, return FLUSH_OK"
-   instruction more aggressive.
-2. **Raise the threshold.** `CWM_MIN_TURNS_PRE_COMPACT=10` cuts down on tiny captures.
-3. **Compile less often.** `CWM_COMPILE_AFTER_HOUR=23` or set it to a value that
-   never triggers (`99`) and run compile manually.
+1. **Ужесточи flush prompt.** Открой `~/.claude/memory-scripts/flush.py`, найди шаблон `FLUSH_PROMPT_*`, сделай инструкцию «если ничего важного — верни FLUSH_OK» агрессивнее.
+2. **Подними порог.** `CWM_MIN_TURNS_PRE_COMPACT=10` режет мелкие захваты.
+3. **Компилируй реже.** `CWM_COMPILE_AFTER_HOUR=23` или поставь значение, которое никогда не срабатывает (`99`), и запускай compile вручную.
 
 ---
 
-## Where everything lives, in case you need to nuke it
+## Где всё лежит — на случай если надо снести
 
 ```
-~/.claude/hooks/cwm-*.py                              ← hooks
-~/.claude/memory-scripts/                             ← engine
-~/.claude/memory-scripts/.state/                      ← state (compile hashes, dedup)
-~/.claude/commands/{learn,remember}.md                ← slash commands
+~/.claude/hooks/cwm-*.py                              ← хуки
+~/.claude/memory-scripts/                             ← движок
+~/.claude/memory-scripts/.state/                      ← состояние (хеши compile, dedup)
+~/.claude/commands/{learn,remember}.md                ← slash-команды
 
-<project>/.claude/settings.json                       ← hook registration
-<project>/knowledge/                                  ← wiki content (in git)
-<project>/daily/                                      ← raw transcripts
-<project>/reports/                                    ← lint output
+<project>/.claude/settings.json                       ← регистрация хуков
+<project>/knowledge/                                  ← контент wiki (в git)
+<project>/daily/                                      ← сырые транскрипты
+<project>/reports/                                    ← отчёты lint
 
 /tmp/cwm_flush_*.md, /tmp/cwm_compact_*.md            ← in-flight tempfiles (auto-deleted)
 ```
 
-Total wipe and reinstall:
+Полный wipe и переустановка:
 
 ```bash
-curl -sSL https://raw.githubusercontent.com/evkorzhavin/memory/main/uninstall.sh | bash
+curl -sSL https://raw.githubusercontent.com/evkorzhavin/claude-wiki-memory/main/uninstall.sh | bash
 rm -rf knowledge daily reports
-curl -sSL https://raw.githubusercontent.com/evkorzhavin/memory/main/install.sh | bash
+curl -sSL https://raw.githubusercontent.com/evkorzhavin/claude-wiki-memory/main/install.sh | bash
 ```

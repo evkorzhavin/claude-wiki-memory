@@ -1,36 +1,36 @@
 # Wiki — {{PROJECT_NAME}}
 
-> Auto-loaded into every Claude Code session. Edit freely; the structure is what matters.
+> Автоматически загружается в каждую сессию Claude Code. Редактируй свободно; важна сама структура.
 
-This is the entry point of the project's knowledge base. Every section below is one
-or two sentences with a `[[wikilink]]` to a full article in `concepts/`. Keep it short —
-this whole file gets injected into the LLM's context on every session start (8000-char limit).
+Это точка входа в базу знаний проекта. Каждая секция ниже — одно-два предложения с
+`[[wikilink]]` на полную статью в `concepts/`. Держи коротко — этот файл целиком
+инжектится в контекст LLM на каждом старте сессии (лимит 8000 символов).
 
-## Project
+## Проект
 
-A one-paragraph summary of what this project is. What stack, what server, how big.
-Replace this with your own.
+Параграф о том, что это за проект. Какой стек, какой сервер, насколько большой.
+Замени это на своё.
 
 ---
 
-## Concepts
+## Концепты
 
-Add bullets here as you grow. Each `[[link]]` should resolve to a file in `concepts/`.
+Добавляй сюда буллеты по мере роста. Каждая `[[ссылка]]` должна резолвиться в файл в `concepts/`.
 
-- [[architecture]] — Stack, layout, module boundaries
-- [[deployment]] — How code reaches production
-- [[testing]] — Test strategy, coverage, CI
+- [[architecture]] — Стек, layout, границы модулей
+- [[deployment]] — Как код попадает в прод
+- [[testing]] — Стратегия тестирования, покрытие, CI
 
-## Connections
+## Связи
 
-Articles in `connections/` capture non-obvious cross-cutting links between concepts.
+Статьи в `connections/` фиксируют неочевидные cross-cutting связи между концептами.
 
-## Deep resources
+## Глубокие ресурсы
 
-- `README.md` — public-facing project description
-- `CLAUDE.md` — agent behaviour rules (if you have one)
-- `docs/` or `Doc/` — long-form runbooks
+- `README.md` — публичное описание проекта
+- `CLAUDE.md` — правила поведения агента (если есть)
+- `docs/` или `Doc/` — длинные runbook'и
 
-## Last update
+## Последнее обновление
 
-YYYY-MM-DD: Initial scaffold from claude-wiki-memory.
+ГГГГ-ММ-ДД: первичная установка из claude-wiki-memory.

@@ -1,11 +1,12 @@
 ---
-name: Example user profile
-description: Role / expertise / preferences that should colour every interaction
+name: Пример профиля пользователя
+description: Роль / экспертиза / предпочтения, которые должны окрашивать каждое взаимодействие
 type: user
 ---
 
-A short factual paragraph about the user. Examples:
+Короткий фактический параграф о пользователе. Примеры:
 
-- "Senior Go engineer, ten years' experience. New to React and the frontend of this repo —
-  frame frontend explanations in terms of backend analogues."
-- "Solo founder. Time-constrained. Prefers terse answers and direct action over discussion."
+- «Senior Go инженер, десять лет опыта. Новичок в React и во фронтенде этого репо —
+  кодируй фронтенд-объяснения через бэкенд-аналогии».
+- «Solo founder. Время-ограничен. Предпочитает терсные ответы и прямое действие
+  обсуждению».

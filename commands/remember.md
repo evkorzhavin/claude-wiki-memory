@@ -1,23 +1,24 @@
 ---
-description: Search the project's memory for something specific
-argument-hint: query string
+description: Поискать что-то в памяти проекта
+argument-hint: что искать
 ---
 
-The user wants to recall something. The argument is what they're looking for.
+Пользователь хочет вспомнить что-то. Аргумент — то, что они ищут.
 
-## What to do
+## Что делать
 
-1. **Search both memory layers in parallel:**
+1. **Поищи в обоих слоях памяти параллельно:**
    - Auto-memory: `grep -ril "$ARGUMENT" ~/.claude/projects/*/memory/`
    - Wiki: `grep -ril "$ARGUMENT" knowledge/ .claude/skills/project-knowledge/references/ FIXES.md Doc/`
 
-2. **Read the matches.** Don't dump everything — pick the 1-3 most relevant entries.
+2. **Прочитай совпадения.** Не вываливай всё — выбери 1-3 самых релевантных записи.
 
-3. **Synthesize.** Answer the user's implicit question (what they're trying to do
-   right now), not just "here's what I found." Cite the source files so they can verify.
+3. **Синтезируй.** Ответь на неявный вопрос пользователя (что они пытаются сделать
+   прямо сейчас), не просто «вот что я нашёл». Цитируй файлы-источники, чтобы
+   они могли проверить.
 
-4. **Flag staleness.** If a memory file references code that may have moved (filenames,
-   function names, paths), verify with the codebase before recommending. Memory snapshots
-   what was true when written, not what's true now.
+4. **Флагай stale-данные.** Если файл памяти ссылается на код, который мог переехать
+   (имена файлов, имена функций, пути) — проверь по кодовой базе перед рекомендацией.
+   Память — это снимок того, что было верно при записи, не того, что верно сейчас.
 
-If nothing matches, say so honestly and suggest adjacent terms to try.
+Если ничего не совпало — честно скажи и предложи смежные термины для попытки.

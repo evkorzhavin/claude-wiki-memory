@@ -1,3 +1,3 @@
-# Wiki compile log
+# Лог компиляций wiki
 
-One line per compilation run. Auto-updated by `compile.py`.
+Одна строка на каждый прогон компиляции. Авто-обновляется `compile.py`.

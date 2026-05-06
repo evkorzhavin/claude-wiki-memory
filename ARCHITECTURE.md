@@ -1,277 +1,205 @@
-# Architecture
+# Архитектура
 
-This file explains the *why* of every piece. If you only want to install and use the
-system, read [`README.md`](README.md). If you want to understand its model of memory
-well enough to extend it (or argue with its choices), read this.
+Этот файл объясняет *почему* каждой части. Если хочешь только установить и пользоваться — читай [`README.md`](README.md). Если хочешь понять модель памяти настолько, чтобы расширять её (или спорить с её решениями) — читай это.
 
 ---
 
 ## Mental model
 
-There is no single "memory of a project." There are two questions an agent must answer
-on every new session:
+Не существует единой «памяти проекта». Есть два вопроса, на которые агент должен ответить в начале каждой сессии:
 
-1. **"What is this project?"** — a stable, slow-changing artefact. Architecture, stack,
-   conventions, paid-for lessons. Should be in the repo so the team owns it. Should load
-   in full so nothing depends on the LLM "guessing" what's relevant.
+1. **«Что это за проект?»** — стабильный, медленно меняющийся артефакт. Архитектура, стек, конвенции, оплаченные уроки. Должен лежать в репо, чтобы команда им владела. Должен загружаться целиком, чтобы ничего не зависело от того, что LLM «угадает» как релевантное.
 
-2. **"What does this human want from me, right now?"** — a fast-changing, per-pair
-   artefact. Their preferences, the current sprint's deadlines, the corrections they
-   have given me in the last week. Belongs to the agent's harness, not the repo.
+2. **«Что этот человек хочет от меня прямо сейчас?»** — быстро меняющийся per-pair артефакт. Их предпочтения, дедлайны текущего спринта, коррекции, которые они дали мне за последнюю неделю. Принадлежит харнесу агента, не репо.
 
-These have different read patterns, different update patterns, different lifetimes,
-different audiences. Conflating them is the root cause of every memory product I've
-looked at producing too much noise and being hard to trust.
+У них разные паттерны чтения, разные паттерны обновления, разный жизненный цикл, разная аудитория. Смешивание их — корневая причина того, почему все memory-продукты, которые я смотрел, производят слишком много шума и им трудно доверять.
 
-So: **two layers, separate storage, separate update paths**.
+Поэтому: **два слоя, раздельное хранение, раздельные пути обновления**.
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────────┐
-│                            Claude Code session                              │
+│                          Сессия Claude Code                                 │
 │                                                                             │
-│  Loaded into system prompt:                                                 │
-│    • CLAUDE.md (yours)                                                      │
-│    • knowledge/index.md       ← Layer 1, via SessionStart hook              │
-│    • ~/.claude/.../MEMORY.md  ← Layer 2, via the harness itself             │
+│  Грузится в systemPrompt:                                                   │
+│    • CLAUDE.md (твой)                                                       │
+│    • knowledge/index.md       ← Слой 1, через SessionStart hook             │
+│    • ~/.claude/.../MEMORY.md  ← Слой 2, через сам харнес                    │
 └─────────────────────────────────────────────────────────────────────────────┘
 ```
 
 ---
 
-## Layer 1 — Wiki (in your repo)
+## Слой 1 — Wiki (в твоём репо)
 
 ```
 <project>/
 ├── knowledge/
-│   ├── index.md              ← navigation only, ≤ 8000 chars
-│   ├── concepts/             ← one article per concept
+│   ├── index.md              ← только навигация, ≤ 8000 символов
+│   ├── concepts/             ← одна статья на концепцию
 │   │   ├── architecture.md
 │   │   ├── billing.md
 │   │   └── …
-│   ├── connections/          ← articles about how concepts interact
-│   ├── qa/                   ← (optional) saved Q&A from query.py --file-back
-│   └── log.md                ← compile audit trail
-├── daily/                    ← raw conversation captures from flush.py
-└── reports/                  ← lint output
+│   ├── connections/          ← статьи о связях между концепциями
+│   ├── qa/                   ← (опционально) сохранённые Q&A из query.py --file-back
+│   └── log.md                ← аудит-трейл компиляций
+├── daily/                    ← сырые захваты разговоров от flush.py
+└── reports/                  ← отчёты lint
 ```
 
-### Why Markdown, not a database
+### Почему Markdown, а не БД
 
-Three reasons.
+Три причины.
 
-1. **It's already what humans write.** The team can read it without a tool. PRs can
-   review changes the same way they review code. `git blame` works.
-2. **It survives every editor outage.** No worker process, no port to keep alive.
-3. **It composes with the rest of your knowledge.** `FIXES.md`, `CLAUDE.md`,
-   `Doc/runbook-X.md` — all the same kind of object. The agent can grep or Read across
-   them with no special API.
+1. **Это уже то, что пишут люди.** Команда читает их без специального инструмента. PR ревьюят так же, как ревьюят код. `git blame` работает.
+2. **Переживает любой сбой редактора.** Нет worker-процесса, нет порта, который надо держать живым.
+3. **Композируется с остальной документацией.** `FIXES.md`, `CLAUDE.md`, `Doc/runbook-X.md` — все того же типа объект. Агент может grep'ать или Read'ать их без специального API.
 
-A vector DB would offer fuzzy retrieval, but the agent already has retrieval — it's the
-LLM. What it doesn't have is *guarantees* about what will be in its context window.
-Markdown + `index.md` provides that guarantee.
+Векторная БД дала бы fuzzy retrieval, но у агента уже есть retrieval — это сам LLM. Чего у него *нет* — это **гарантий** того, что окажется в его контекстном окне. Markdown + `index.md` обеспечивают эту гарантию.
 
-### Why the index is special
+### Почему индекс особенный
 
-`knowledge/index.md` is not a memory entry. It's a **navigation file** that gets
-verbatim-injected into every session via the `SessionStart` hook. It tells the agent:
-"these are the names of all the concepts I know, here's a one-liner for each, and here
-are the deep-resource files you can `Read` directly when needed."
+`knowledge/index.md` — не запись памяти. Это **навигационный файл**, который инжектится дословно в каждую сессию через `SessionStart` хук. Он говорит агенту: «вот имена всех концепций, которые я знаю, по одной строке на каждую, и вот файлы глубоких ресурсов, которые ты можешь `Read` напрямую при необходимости».
 
-The 8000-char limit is what makes this tractable. You can't shove 25 architectural
-articles into every session. But you *can* shove 25 one-line links into every session,
-and the agent knows where to look when a question lands.
+Лимит 8000 символов — то, что делает это работоспособным. 25 архитектурных статей не запихать в каждую сессию. Но 25 строк-ссылок — запросто, и агент знает, куда идти, когда возникает вопрос.
 
-### How daily logs become wiki articles
+### Как daily-логи становятся статьями wiki
 
 ```
-session ─► flush.py ─► daily/2026-04-29.md ─► compile.py ─► concepts/*.md
+сессия ─► flush.py ─► daily/2026-04-29.md ─► compile.py ─► concepts/*.md
 ```
 
-`flush.py` is the trigger. It runs in the background after `SessionEnd` (or
-`PreCompact`), reads the last ~30 turns, asks the LLM "is anything here worth
-remembering?" If yes, it appends a structured block to today's daily log. If no,
-returns `FLUSH_OK` and the file isn't touched. This is the *first* filter — it kills
-the "everything is captured, the database fills with noise" failure mode that auto-capture
-systems suffer from.
+`flush.py` — триггер. Запускается в фоне после `SessionEnd` (или `PreCompact`), читает последние ~30 turns, спрашивает у LLM «есть ли тут что запоминать?». Если да — дописывает структурированный блок в сегодняшний daily-лог. Если нет — возвращает `FLUSH_OK`, файл не трогает. Это **первый фильтр** — он убивает failure mode «всё захватываем, БД заполняется шумом», от которого страдают системы с автозахватом.
 
-`compile.py` is the second filter. It reads accumulated daily logs and rewrites the
-articles in `concepts/`. It's slower, more expensive, and runs on a schedule (default:
-after 22:00) or on demand. The point of separating it from `flush` is that compilation
-is a *judgment* operation — what concepts deserve their own page, which existing pages
-need updates, what links to draw — and judgment shouldn't run in a hot path.
+`compile.py` — второй фильтр. Читает накопленные daily-логи и переписывает статьи в `concepts/`. Медленнее, дороже, запускается по расписанию (по умолчанию — после 22:00) или по требованию. Смысл его отделения от flush в том, что компиляция — операция *суждения* (какие концепции заслуживают своей страницы, какие существующие страницы нужно обновить, какие связи провести), а суждение не должно работать в hot path.
 
-Both call the LLM. `flush.py` uses 2 turns; `compile.py` uses up to 30. If the
-`claude-agent-sdk` isn't installed, `flush.py` falls back to saving the raw fragment
-to the daily log so you don't lose anything; `compile.py` skips with a message.
+Оба вызывают LLM. `flush.py` использует 2 turns; `compile.py` — до 30. Если `claude-agent-sdk` не установлен, `flush.py` сохранит сырой фрагмент в daily-лог (ничего не теряется); `compile.py` пропустит работу с предупреждением.
 
-### Why a 22:00 compile threshold
+### Почему compile запускается после 22:00
 
-Compilation rewrites articles. If it ran during your work session, you'd see your wiki
-shift under you and have to deal with merge conflicts at the worst time. Running it
-after-hours (configurable) means the wiki is stable when you're working and gets
-updated when you're not.
+Компиляция переписывает статьи. Если бы она работала во время твоей рабочей сессии — wiki меняется под тобой, и придётся разбираться с merge-конфликтами в худший момент. Запуск после рабочих часов (настраивается) означает, что wiki стабильна, когда ты работаешь, и обновляется, когда ты не работаешь.
 
-### Lint as the project's `tsc --noEmit`
+### Lint как `tsc --noEmit` для wiki
 
-The wiki rots without enforcement. `lint.py` runs seven checks:
+Wiki гниёт без enforcement. `lint.py` запускает семь проверок:
 
-| # | Check | Why it exists |
+| # | Проверка | Зачем нужна |
 |---|---|---|
-| 1 | Broken `[[wikilinks]]` | Articles renamed without updating references |
-| 2 | Orphan pages | Articles that nothing links to are usually obsolete |
-| 3 | Uncompiled daily logs | Failures in the compile pipeline you forgot about |
-| 4 | Stale articles | Daily log changed after compile — recompile needed |
-| 5 | Missing back-links | If A links to B, B should mention A — graph-density check |
-| 6 | Sparse articles (<200 words) | Stubs that never got fleshed out |
-| 7 | Contradictions (LLM) | Two articles say incompatible things |
+| 1 | Битые `[[wikilinks]]` | Статьи переименованы без обновления ссылок |
+| 2 | Страницы-сироты | Статьи, на которые никто не ссылается, обычно устарели |
+| 3 | Нескомпилированные daily-логи | Сбои в pipeline, о которых забыли |
+| 4 | Устаревшие статьи | Daily-лог изменился после компиляции — нужна перекомпиляция |
+| 5 | Отсутствующие back-links | Если A ссылается на B, B должен упоминать A — проверка плотности графа |
+| 6 | Малые статьи (<200 слов) | Стабы, которые так и не дожили |
+| 7 | Противоречия (LLM) | Две статьи говорят несовместимое |
 
-Checks 1-6 are pure structure — free, fast, run them in CI. Check 7 calls the LLM and
-costs money; run it weekly, not on every commit.
+Проверки 1-6 — чистая структура: бесплатные, быстрые, гоняй в CI. Проверка 7 вызывает LLM и стоит денег; запускай раз в неделю, не на каждый коммит.
 
 ---
 
-## Layer 2 — Auto-memory (in `~/.claude/`)
+## Слой 2 — Auto-memory (в `~/.claude/`)
 
 ```
 ~/.claude/projects/<project-id>/memory/
-├── MEMORY.md              ← index, ≤ 200 lines
-├── feedback_*.md          ← work-style rules
-├── project_*.md           ← current state, deadlines, decisions
-├── user_*.md              ← who the user is
-└── reference_*.md         ← pointers to external systems
+├── MEMORY.md              ← индекс, ≤ 200 строк
+├── feedback_*.md          ← правила взаимодействия
+├── project_*.md           ← текущее состояние, дедлайны, решения
+├── user_*.md              ← кто пользователь
+└── reference_*.md         ← указатели на внешние системы
 ```
 
-### Why this is separate from the wiki
+### Почему это отдельно от wiki
 
-This memory is **per-machine, per-user, not in git**. It's where Claude Code itself
-stores conversational artefacts — preferences the user has confirmed, corrections
-they've issued, project facts that change weekly. Putting these in the repo would:
+Эта память — **per-machine, per-user, не в git**. Это то место, где сам Claude Code хранит разговорные артефакты — предпочтения, которые пользователь подтвердил, коррекции, которые он выдал, факты проекта, меняющиеся еженедельно. Положить их в репо означало бы:
 
-- Pollute the team's view with one developer's preferences.
-- Couple your conversation history with your codebase's release lifecycle.
-- Leak per-user state into PRs.
+- Засорить вид команды чьими-то личными предпочтениями.
+- Связать историю твоих разговоров с release-циклом кодовой базы.
+- Утащить per-user state в PR.
 
-### Why four types
+### Почему четыре типа
 
-The frontmatter `type:` field is mandatory and forces a triage decision:
+Поле `type:` в frontmatter обязательно и форсит решение о категоризации:
 
-| Type | Lifetime | Whose perspective |
+| Тип | Жизненный цикл | Чьё мнение |
 |---|---|---|
-| `feedback` | months — until the underlying preference changes | how the agent should behave |
-| `project` | days to weeks — until the deadline / decision passes | what is true now |
-| `user` | years | who you are |
-| `reference` | months | where data lives outside this repo |
+| `feedback` | месяцы — пока предпочтение не изменится | как агент должен себя вести |
+| `project` | дни-недели — пока дедлайн / решение не пройдут | что верно сейчас |
+| `user` | годы | кто ты |
+| `reference` | месяцы | где данные живут вне репо |
 
-If you can't pick a type, you're trying to write something that doesn't belong in
-auto-memory. It probably belongs in the wiki (Layer 1) or in a runbook.
+Если не можешь выбрать тип — то, что пытаешься записать, не место в auto-memory. Скорее всего это в wiki (Слой 1) или в runbook.
 
-### Why every entry has `**Why:**` and `**How to apply:**`
+### Почему у каждой записи `**Why:**` и `**How to apply:**`
 
-A bare rule like "always use `--legacy-peer-deps`" is brittle: a future Claude reading
-it can't tell when it stops applying. Add `**Why:** react-latex-next conflicts with
-React 19 in this repo` and `**How to apply:** for `npm install` in this project only,
-not its sub-tools` — now the same future Claude can judge edge cases.
+Голое правило типа «всегда используй `--legacy-peer-deps`» хрупкое: будущий Claude, читающий его, не знает, когда оно перестаёт применяться. Добавь `**Why:** react-latex-next конфликтует с React 19 в этом репо` и `**How to apply:** для `npm install` в этом проекте, не для его подинструментов` — и тот же будущий Claude может сам судить о граничных случаях.
 
-This is the single highest-leverage convention in the whole system. Skip it and your
-memory devolves into incantations.
+Это самая высокорычажная конвенция во всей системе. Пропустишь — твоя память выродится в магические заклинания.
 
 ---
 
-## Hook lifecycle
+## Жизненный цикл хуков
 
-Three Claude Code hooks. All Python, all idempotent, all bail fast on missing inputs.
+Три хука Claude Code. Все на Python, все идемпотентны, все быстро выходят при отсутствующих входах.
 
 ```
-┌── SessionStart ──┐  reads knowledge/index.md, returns it as additionalContext.
-│                  │  Pure I/O, <1 second. No API call. Bails silently if no index.
+┌── SessionStart ──┐  читает knowledge/index.md, возвращает в additionalContext.
+│                  │  Чистый I/O, <1 сек. Никакого API-вызова. Тихо выходит, если индекса нет.
 └──────────────────┘
 
-┌── SessionEnd ────┐  reads the transcript JSONL, takes last N turns, writes a
-│                  │  tempfile, spawns flush.py in a *detached* process group
-│                  │  (so closing Claude Code doesn't kill it).
+┌── SessionEnd ────┐  читает transcript JSONL, берёт последние N turns, пишет
+│                  │  во временный файл, запускает flush.py в *detached*
+│                  │  process group (закрытие Claude Code не убьёт его).
 └──────────────────┘
 
-┌── PreCompact ────┐  same as SessionEnd but with a higher turn threshold so we
-│                  │  don't flush noise on tiny conversations that get compacted.
+┌── PreCompact ────┐  то же что SessionEnd, но с более высоким порогом turns,
+│                  │  чтобы не флашить шум на коротких разговорах перед
+│                  │  компакцией.
 └──────────────────┘
 ```
 
 ### Recursion guard
 
-`flush.py` and `compile.py` both call the LLM through `claude-agent-sdk`, which is
-itself implemented on top of Claude Code. Without protection, the SDK call would
-trigger SessionEnd hooks, which would spawn another flush, ad infinitum.
+`flush.py` и `compile.py` вызывают LLM через `claude-agent-sdk`, который сам реализован поверх Claude Code. Без защиты SDK-вызов триггерил бы хуки SessionEnd, которые запускали бы новый flush, и так до бесконечности.
 
-Solution: every script that calls the SDK sets `CWM_INVOKED_BY` (and the legacy
-`CLAUDE_INVOKED_BY`) before importing the SDK. Every hook checks for this variable
-and exits 0 if present. Cheap, reliable, no race conditions.
+Решение: каждый скрипт, который вызывает SDK, ставит `CWM_INVOKED_BY` (и legacy `CLAUDE_INVOKED_BY`) **перед** импортом SDK. Каждый хук проверяет эту переменную и выходит с кодом 0, если она есть. Дёшево, надёжно, без race conditions.
 
-### Why detached subprocess
+### Зачем detached subprocess
 
-If `flush.py` ran synchronously inside the SessionEnd hook, closing Claude Code would
-kill the LLM call and the conversation's facts would be lost. `subprocess.Popen` with
-`start_new_session=True` makes the flush its own process group; it survives the parent's
-death. The cost is that you can't easily report flush errors back to the user — they
-end up in `compile-errors.log`.
+Если бы `flush.py` работал синхронно в SessionEnd-хуке, закрытие Claude Code убило бы LLM-вызов и факты разговора были бы потеряны. `subprocess.Popen` с `start_new_session=True` делает flush своей process group; он переживает смерть родителя. Цена — нельзя легко отчитаться об ошибках обратно пользователю; они оседают в `compile-errors.log`.
 
 ---
 
-## State management
+## Управление состоянием
 
-Two small JSON files in `~/.claude/memory-scripts/.state/`:
+Два маленьких JSON-файла в `~/.claude/memory-scripts/.state/`:
 
-- `state.json` — `{ "compiled_hashes": {<date>: <sha256>}, "last_compile": <iso>, "total_compiles": N }`.
-  Used by `compile.py` to skip already-processed logs and by `lint.py` to detect staleness.
-- `last-flush.json` — `{ <session_id>: <unix_ts> }`. Used by `flush.py` to dedup back-to-back
-  flushes from the same session (60-second window by default).
+- `state.json` — `{ "compiled_hashes": {<дата>: <sha256>}, "last_compile": <iso>, "total_compiles": N }`. Используется `compile.py` для пропуска уже обработанных логов и `lint.py` для детекции устаревших статей.
+- `last-flush.json` — `{ <session_id>: <unix_ts> }`. Используется `flush.py` для дедупа повторных flush-ов одной сессии (окно 60 секунд по умолчанию).
 
-Both are written with full-file rewrites, no fsync. If they get corrupted you lose
-*nothing real* — at worst, a redundant compile run. Hence no SQLite, no atomic file
-swaps.
+Оба пишутся полным переписыванием файла, без fsync. Если они побьются — ничего реального не теряется; в худшем случае — лишний прогон compile. Поэтому никакого SQLite, никаких атомарных file swaps.
 
 ---
 
-## What this system explicitly does not do
+## Что система намеренно НЕ делает
 
-These are non-features by design, not omissions:
+Это not-features by design, не упущения:
 
-- **No vector search.** `query.py` ships the entire wiki to the LLM. If your wiki is
-  too big for that, your `index.md` is wrong — split into more concepts and the index
-  will guide retrieval naturally.
-- **No automatic capture of every tool call.** Auto-capture systems amass noise and
-  leak secrets (env vars, `docker exec` output, API responses). This system captures
-  *summaries* via the LLM, only at session boundaries, and the LLM is instructed to
-  return `FLUSH_OK` for boring sessions.
-- **No telemetry.** Nothing phones home.
-- **No background daemon.** Hooks fire on Claude Code events; scripts run on demand or
-  spawned-and-detached. Nothing is listening on a port. There is nothing to keep alive.
-- **No graph database.** The graph is encoded as `[[wikilinks]]` in plain Markdown.
-  `lint.py` walks it for the structural checks.
-- **No ranking model.** The LLM ranks by reading the wiki in order. The order is what
-  you put in `index.md`. If retrieval feels off, fix the index.
+- **Никакого vector search.** `query.py` отправляет всю wiki в LLM. Если твоя wiki слишком большая для этого, твой `index.md` неправильный — разбей на больше концепций, и индекс естественно направит retrieval.
+- **Никакого автозахвата каждого tool call.** Системы с автозахватом накапливают шум и утечкают секреты (env vars, вывод `docker exec`, ответы API). Эта система захватывает *суммарии* через LLM, только на границах сессии, и LLM проинструктирован возвращать `FLUSH_OK` для скучных сессий.
+- **Никакой телеметрии.** Ничего не звонит домой.
+- **Никакого фонового демона.** Хуки срабатывают на события Claude Code; скрипты запускаются по требованию или spawned-and-detached. Ничто не слушает порт. Нечего держать живым.
+- **Никакой граф-БД.** Граф закодирован как `[[wikilinks]]` в обычном Markdown. `lint.py` ходит по нему для структурных проверок.
+- **Никакой ranking-модели.** LLM ранжирует, читая wiki по порядку. Порядок — то, что ты положил в `index.md`. Если retrieval кажется кривым — чини индекс.
 
-If you want any of these, use [`claude-mem`](https://github.com/thedotmack/claude-mem)
-or [`agentmemory`](https://github.com/rohitg00/agentmemory) — they're good at being
-those things. This system is good at *not* being them.
+Если что-то из этого тебе нужно — используй [`claude-mem`](https://github.com/thedotmack/claude-mem) или [`agentmemory`](https://github.com/rohitg00/agentmemory): они хороши в том, чтобы быть этими вещами. Эта система хороша в том, чтобы *не* быть ими.
 
 ---
 
-## Failure modes you should know about
+## Failure modes, которые надо знать
 
-1. **`claude-agent-sdk` not installed.** Flush falls back to saving the raw transcript
-   to the daily log — you keep the data. Compile / query / lint contradiction-check
-   skip with a message.
-2. **Daily log grows past LLM context window.** Compile will silently truncate. Run
-   `compile.py --file daily/<date>.md` manually with a smaller log if needed.
-3. **`index.md` exceeds 8000 chars.** Hook truncates with `... (truncated)`. The
-   answer is to move detail into `concepts/` and keep the index lean.
-4. **Two sessions flush within 60 seconds.** Second flush is dropped. Configurable via
-   `CWM_FLUSH_DEDUP_SECONDS`.
-5. **Compile launched twice in parallel.** A `flock`-based lock at
-   `~/.claude/memory-scripts/.state/.compile.lock` ensures only one runs.
-6. **You renamed an article.** Lint check 1 catches the broken `[[wikilink]]`. Either
-   add a redirect article or update the references.
-7. **Agent writes outside `knowledge/` during compile.** Compile snapshots the file
-   tree before/after and logs an entry to `knowledge/compile-errors.log`. (The agent
-   is run with `permission_mode=acceptEdits` and `cwd=knowledge/`, so this should
-   never happen — but the check is there as defence in depth.)
+1. **`claude-agent-sdk` не установлен.** Flush откатится к сохранению сырого транскрипта в daily-лог — данные сохранятся. Compile / query / LLM-проверка lint выйдут с предупреждением.
+2. **Daily-лог растёт за пределы LLM context window.** Compile тихо обрежет. Запусти `compile.py --file daily/<дата>.md` руками с меньшим логом, если нужно.
+3. **`index.md` превышает 8000 символов.** Хук обрежет с пометкой `... (truncated)`. Решение — переносить детали в `concepts/`, держать индекс лаконичным.
+4. **Две сессии флашатся в течение 60 секунд.** Второй flush будет отброшен. Настраивается через `CWM_FLUSH_DEDUP_SECONDS`.
+5. **Compile запущен дважды параллельно.** `flock`-based лок в `~/.claude/memory-scripts/.state/.compile.lock` гарантирует, что работает только один.
+6. **Ты переименовал статью.** Lint check 1 поймает битый `[[wikilink]]`. Либо добавь redirect-статью, либо обнови ссылки.
+7. **Агент пишет вне `knowledge/` во время compile.** Compile делает snapshot дерева файлов до/после и пишет SECURITY-запись в `knowledge/compile-errors.log`. (Агент запущен с `permission_mode=acceptEdits` и `cwd=knowledge/`, так что этого не должно случаться — но проверка стоит как defence in depth.)

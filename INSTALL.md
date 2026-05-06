@@ -1,156 +1,164 @@
-# Install
+# Установка
 
-The one-liner is in [`README.md`](README.md). This file is for everything else: vetting
-the installer before running it, manual installs, custom paths, upgrading, uninstalling.
-
----
-
-## Recommended: curl | bash
-
-```bash
-curl -sSL https://raw.githubusercontent.com/evkorzhavin/memory/main/install.sh | bash
-```
-
-Run from inside the project directory you want to scaffold. The installer:
-
-1. Downloads three hooks to `~/.claude/hooks/cwm-*.py`.
-2. Downloads six scripts to `~/.claude/memory-scripts/`.
-3. Downloads two slash commands to `~/.claude/commands/`.
-4. In your **current directory**, creates `knowledge/`, `daily/`, and (if missing)
-   `.claude/settings.json` with the hook entries.
-5. If `.claude/settings.json` already exists, merges the hook entries into it
-   without touching anything else.
-
-It will not overwrite content files. Skipped paths print `! exists, skipping`.
-
-To audit before piping:
-
-```bash
-curl -sSL https://raw.githubusercontent.com/evkorzhavin/memory/main/install.sh | less
-```
+Однострочник лежит в [`README.md`](README.md). Этот файл — для всего остального: проверка установщика перед запуском, ручная установка, кастомные пути, обновление, удаление.
 
 ---
 
-## Manual install (no `curl | bash`)
-
-If you'd rather see what's happening:
+## Рекомендуемый способ — curl | bash
 
 ```bash
-git clone https://github.com/evkorzhavin/memory.git ~/src/claude-wiki-memory
-cd <your-project>
+cd /путь/к/твоему/проекту
+curl -sSL https://raw.githubusercontent.com/evkorzhavin/claude-wiki-memory/main/install.sh | bash
+```
+
+Запускай из директории проекта, который хочешь обустроить. Установщик:
+
+1. Скачает три хука в `~/.claude/hooks/cwm-*.py`.
+2. Скачает шесть скриптов в `~/.claude/memory-scripts/`.
+3. Скачает две slash-команды в `~/.claude/commands/`.
+4. В **текущей директории** создаст `knowledge/`, `daily/`, и (если файла нет) `.claude/settings.json` с прописанными хуками.
+5. Если `.claude/settings.json` уже есть — вставит хуки в него, не трогая остального.
+
+Контентные файлы не перезаписывает. Пропущенные пути печатает как `! exists, skipping`.
+
+Аудит перед запуском:
+
+```bash
+curl -sSL https://raw.githubusercontent.com/evkorzhavin/claude-wiki-memory/main/install.sh | less
+```
+
+---
+
+## Ручная установка (без `curl | bash`)
+
+Если хочешь видеть, что происходит:
+
+```bash
+git clone https://github.com/evkorzhavin/claude-wiki-memory.git ~/src/claude-wiki-memory
+cd /путь/к/твоему/проекту
 ~/src/claude-wiki-memory/install.sh
 ```
 
-The installer detects it's running from a local clone and copies files instead of
-downloading them.
+Установщик детектит, что запущен из локального клона, и копирует файлы вместо скачивания.
 
-To do it fully by hand:
+Совсем руками:
 
 ```bash
-# 1. hooks
+# 1. хуки
 mkdir -p ~/.claude/hooks
 cp ~/src/claude-wiki-memory/hooks/session-start.py ~/.claude/hooks/cwm-session-start.py
 cp ~/src/claude-wiki-memory/hooks/session-end.py   ~/.claude/hooks/cwm-session-end.py
 cp ~/src/claude-wiki-memory/hooks/pre-compact.py   ~/.claude/hooks/cwm-pre-compact.py
 chmod +x ~/.claude/hooks/cwm-*.py
 
-# 2. scripts
+# 2. скрипты
 mkdir -p ~/.claude/memory-scripts
 cp ~/src/claude-wiki-memory/scripts/*.py ~/.claude/memory-scripts/
 chmod +x ~/.claude/memory-scripts/{flush,compile,query,lint}.py
 
-# 3. slash commands
+# 3. slash-команды
 mkdir -p ~/.claude/commands
 cp ~/src/claude-wiki-memory/commands/*.md ~/.claude/commands/
 
-# 4. project scaffold
-cd <your-project>
+# 4. scaffold проекта
+cd /путь/к/твоему/проекту
 mkdir -p knowledge/concepts knowledge/connections daily
 cp ~/src/claude-wiki-memory/templates/knowledge/index.md knowledge/index.md
 cp ~/src/claude-wiki-memory/templates/knowledge/log.md   knowledge/log.md
 
-# 5. settings.json — see templates/.claude/settings.json for reference
+# 5. settings.json — см. templates/.claude/settings.json как референс
 ```
 
 ---
 
-## Optional: claude-agent-sdk
+## Опционально: claude-agent-sdk
 
-The hooks themselves don't need any Python packages. The *scripts* (`flush.py`,
-`compile.py`, `query.py`, `lint.py`'s contradiction check) talk to Claude through:
+Хукам не нужны Python-пакеты. *Скриптам* (`flush.py`, `compile.py`, `query.py`, проверке противоречий в `lint.py`) нужно общаться с Claude через:
 
 ```bash
 pip install claude-agent-sdk
 ```
 
-Without it:
-- `flush.py` falls back to saving the raw conversation fragment to the daily log.
-- `compile.py`, `query.py`, and the LLM lint check exit with a notice.
+Без него:
+- `flush.py` сохраняет сырой фрагмент разговора в daily-лог.
+- `compile.py`, `query.py`, и LLM lint check выходят с пометкой.
 
-The wiki itself (Layer 1 navigation) and the auto-memory (Layer 2) work without
-the SDK. You only lose the auto-summarization step.
+Сама wiki (Слой 1, навигация) и auto-memory (Слой 2) работают без SDK. Теряется только шаг авто-суммаризации.
 
 ---
 
-## Upgrading
+## Обновление
 
-Re-run the installer. Hooks and scripts are overwritten in place. Templates are
-not — your `knowledge/index.md`, your `MEMORY.md`, your daily logs, all preserved.
+Перезапусти установщик. Файлы хуков и скриптов перезапишутся. Шаблоны — нет: твой `knowledge/index.md`, твой `MEMORY.md`, твои daily-логи — всё сохранится.
 
 ```bash
-curl -sSL https://raw.githubusercontent.com/evkorzhavin/memory/main/install.sh | bash
+curl -sSL https://raw.githubusercontent.com/evkorzhavin/claude-wiki-memory/main/install.sh | bash
 ```
 
 ---
 
-## Uninstalling
+## Удаление
 
 ```bash
-curl -sSL https://raw.githubusercontent.com/evkorzhavin/memory/main/uninstall.sh | bash
+curl -sSL https://raw.githubusercontent.com/evkorzhavin/claude-wiki-memory/main/uninstall.sh | bash
 ```
 
-Removes hooks, scripts, slash commands, and the `cwm-*` entries from your project's
-`.claude/settings.json`. Leaves your `knowledge/`, `daily/`, `reports/` alone — those
-are content, not infrastructure. To wipe content too, the uninstaller prints the exact
-`rm -rf` you can copy-paste.
+Удалит хуки, скрипты, slash-команды и записи `cwm-*` из `.claude/settings.json` твоего проекта. `knowledge/`, `daily/`, `reports/` оставит — это контент, не инфраструктура. Чтобы удалить и контент тоже, uninstaller печатает точную команду `rm -rf` для копипаста.
 
 ---
 
-## Custom paths
+## Кастомные пути
 
-The installer assumes the standard Claude Code layout. If yours differs:
+Установщик предполагает стандартный layout Claude Code. Если у тебя по-другому:
 
 ```bash
-# example: install scripts under XDG_DATA_HOME instead
+# пример: установить скрипты в XDG_DATA_HOME вместо ~/.claude/memory-scripts
 CWM_SCRIPTS_DIR="$XDG_DATA_HOME/claude-wiki-memory" \
   ./install.sh
 ```
 
-The hooks honour every `CWM_*` env var documented in [`README.md`](README.md). If you
-set `CWM_SCRIPTS_DIR`, the hooks need to know about it too — easiest is a wrapper
-shell script in `~/.claude/hooks/` that exports it before invoking the real hook.
+Хуки понимают все `CWM_*` env vars из [`README.md`](README.md). Если меняешь `CWM_SCRIPTS_DIR`, хукам тоже надо об этом знать — проще всего сделать shell-обёртку в `~/.claude/hooks/`, которая экспортирует переменную перед вызовом реального хука.
 
 ---
 
-## Verifying the install
+## Верификация установки
 
-After install, from your project directory:
+После установки, из директории проекта:
 
 ```bash
-# 1. hooks present
+# 1. хуки на месте
 ls ~/.claude/hooks/cwm-*
 
-# 2. scripts present
+# 2. скрипты на месте
 ls ~/.claude/memory-scripts/
 
-# 3. project scaffold present
+# 3. scaffold проекта на месте
 ls knowledge/
 
-# 4. settings.json wired
+# 4. settings.json правильный
 python3 -c "import json; print(json.load(open('.claude/settings.json'))['hooks'].keys())"
 ```
 
-Then open Claude Code in the project. The first session should print
-`Loading wiki memory...` in the status line at the top of the conversation.
-The injected context shows up in the system prompt — invisible to you, but
-present.
+Должно вывести `dict_keys(['SessionStart', 'SessionEnd', 'PreCompact'])`.
+
+Затем открой Claude Code в проекте. Первая сессия должна показать `Loading wiki memory...` в статус-баре. Инжектируемый контекст идёт в systemPrompt — его не видно, но он там.
+
+### Тест хука вручную
+
+```bash
+# проверить, что session-start hook возвращает корректный JSON:
+echo '{"cwd":"'$(pwd)'"}' | python3 ~/.claude/hooks/cwm-session-start.py
+```
+
+Должен вернуться JSON вида `{"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": "..."}}`. Если вывод пустой — `knowledge/index.md` отсутствует или пуст.
+
+### Тест flush вручную
+
+```bash
+echo '**user**: hello
+**assistant**: hi' > /tmp/test-flush.md
+python3 ~/.claude/memory-scripts/flush.py /tmp/test-flush.md test-session-1
+ls daily/
+```
+
+Если `claude-agent-sdk` установлен — в `daily/<сегодня>.md` появится запись (или сессия будет признана незначительной — тогда ничего). Если SDK нет — записи не будет, но и ошибок тоже.

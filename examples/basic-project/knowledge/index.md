@@ -1,32 +1,32 @@
 # Wiki — my-app
 
-> Auto-loaded into every Claude Code session.
+> Автоматически загружается в каждую сессию Claude Code.
 
-## Project
+## Проект
 
-my-app is a Next.js + Postgres SaaS. ~30k LOC. Stack: Next.js 14, Drizzle ORM,
-Better Auth. Hosted on Fly.io. ~1200 users.
+my-app — Next.js + Postgres SaaS. ~30k LOC. Стек: Next.js 14, Drizzle ORM,
+Better Auth. Хостинг — Fly.io. ~1200 пользователей.
 
-## Concepts
+## Концепты
 
-- [[architecture]] — Module layout, boundaries between web / worker / db
+- [[architecture]] — Layout модулей, границы web / worker / db
 - [[deployment]] — Fly.io setup, blue-green rollout, rollback
-- [[billing]] — Stripe integration, webhook flow
+- [[billing]] — Stripe интеграция, webhook flow
 - [[testing]] — Vitest + Playwright, CI matrix
-- [[auth-gotchas]] — Surprises in Better Auth's session model
+- [[auth-gotchas]] — Сюрпризы в session model Better Auth
 
-## Connections
+## Связи
 
-- [[auth-billing-userid]] — Better Auth user IDs vs. our internal user IDs
+- [[auth-billing-userid]] — User ID в Better Auth vs наши внутренние user ID
 
-## Deep resources
+## Глубокие ресурсы
 
-- `README.md` — public-facing project description
-- `CLAUDE.md` — agent rules
-- `Doc/runbook-deploy.md` — full deployment runbook
-- `Doc/runbook-incident.md` — what to do during outages
-- `FIXES.md` — recipes for known recurring problems
+- `README.md` — публичное описание проекта
+- `CLAUDE.md` — правила агента
+- `Doc/runbook-deploy.md` — полный runbook деплоя
+- `Doc/runbook-incident.md` — что делать во время инцидентов
+- `FIXES.md` — рецепты для известных повторяющихся проблем
 
-## Last update
+## Последнее обновление
 
-2026-04-29: extracted `auth-gotchas` and `auth-billing-userid` from this week's debugging.
+2026-04-29: извлёк `auth-gotchas` и `auth-billing-userid` из дебаггинга этой недели.

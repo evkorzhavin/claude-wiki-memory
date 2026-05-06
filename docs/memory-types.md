@@ -1,246 +1,232 @@
-# Memory types
+# Типы памяти
 
-The `type:` field in every auto-memory file's frontmatter is mandatory. It forces a
-triage decision and keeps the memory directory navigable as it grows.
+Поле `type:` во frontmatter каждого auto-memory файла обязательно. Оно форсит решение о категоризации и держит директорию памяти навигируемой по мере роста.
 
-There are exactly four types. If you can't pick one, the thing you're trying to save
-probably doesn't belong in auto-memory.
+Существует ровно четыре типа. Если не можешь выбрать — то, что пытаешься записать, скорее всего не место в auto-memory.
 
 ---
 
 ## `feedback`
 
-**Rules of engagement.** Things the user has corrected you on, or things they've
-explicitly confirmed work for them.
+**Правила взаимодействия.** Вещи, на которые пользователь тебя поправил, или вещи, которые он явно подтвердил как работающие.
 
-### When to write
+### Когда писать
 
-- The user said "no, don't do that" → save what you shouldn't do.
-- The user said "yeah, that approach was right" → save what worked.
-- You spent ten minutes debugging a recurring annoyance → save the fix-pattern.
+- Пользователь сказал «нет, не делай так» → сохрани, что не делать.
+- Пользователь сказал «да, такой подход был правильный» → сохрани, что сработало.
+- Ты потратил десять минут на отладку повторяющейся проблемы → сохрани паттерн фикса.
 
-### Body structure
-
-```markdown
----
-name: Short imperative title
-description: One-sentence summary so future-Claude can decide if this is relevant
-type: feedback
----
-
-The rule itself, stated plainly.
-
-**Why:** the reason — usually a past incident or strong preference.
-
-**How to apply:** when this rule kicks in, and where the boundary is.
-```
-
-### Examples
+### Структура тела
 
 ```markdown
 ---
-name: Integration tests against real DB
-description: Mocks burned us once; never again on this codebase
+name: Короткий императивный заголовок
+description: Однострочное саммари, чтобы будущий Claude мог решить, релевантно ли это
 type: feedback
 ---
 
-Integration tests for billing must hit a real postgres in docker, not mocks.
+Само правило, сформулированное прямо.
 
-**Why:** Q3 incident — mocks made tests pass while a migration broke prod.
+**Why:** причина — обычно прошлый инцидент или сильное предпочтение.
 
-**How to apply:** anything in `lib/billing/` or `db/migrations/` — use the
-`testdb` fixture. Unit tests for pure-logic functions can still mock.
+**How to apply:** когда правило применимо, и где его граница.
+```
+
+### Примеры
+
+```markdown
+---
+name: Integration tests против реальной БД
+description: Моки нас обожгли один раз; на этой кодовой базе — никогда больше
+type: feedback
+---
+
+Integration-тесты для биллинга должны бить в реальный postgres в docker, не в моки.
+
+**Why:** инцидент Q3 — моки заставили тесты пройти, пока миграция ломала прод.
+
+**How to apply:** всё в `lib/billing/` или `db/migrations/` — используй фикстуру
+`testdb`. Юнит-тесты для чисто-логических функций ещё могут мокать.
 ```
 
 ```markdown
 ---
-name: Don't summarize at end of every reply
-description: User reads the diff; trailing summaries are noise
+name: Не суммировать в конце каждого ответа
+description: Пользователь читает дифф; конечные саммари — шум
 type: feedback
 ---
 
-After making code changes, don't end with "I just changed X to do Y."
+После правок кода не заканчивай словами «я только что изменил X, чтобы делать Y».
 
-**Why:** the user reviews diffs directly, repeated summaries waste their attention.
+**Why:** пользователь смотрит дифф напрямую; повторяющиеся саммари тратят его внимание.
 
-**How to apply:** in this project. End-of-turn summary should be one sentence
-about what changed, max — the diff speaks for itself.
+**How to apply:** в этом проекте. Конечная фраза должна быть одно предложение
+о том, что изменилось, максимум — дифф говорит сам за себя.
 ```
 
-### When *not* to use feedback
+### Когда *не* использовать feedback
 
-- Codebase facts ("this project uses Drizzle ORM"). → wiki.
-- Current sprint state ("we're freezing merges this week"). → `project`.
-- Personal preferences with no reason ("the user prefers X"). → these decay; ask why.
+- Факты кодовой базы («этот проект использует Drizzle ORM»). → wiki.
+- Состояние текущего спринта («мы замораживаем merge на этой неделе»). → `project`.
+- Личные предпочтения без причины («пользователь предпочитает X»). → они гниют; спроси почему.
 
 ---
 
 ## `project`
 
-**What is true *right now*.** Decisions, deadlines, in-progress migrations,
-stakeholder asks, recently-resolved incidents.
+**Что верно *прямо сейчас*.** Решения, дедлайны, миграции в процессе, запросы стейкхолдеров, недавно решённые инциденты.
 
-### When to write
+### Когда писать
 
-- A decision was just made.
-- A deadline was set.
-- A migration is in progress and won't finish today.
-- An incident happened and the work to fix it spans multiple sessions.
+- Решение только что было принято.
+- Дедлайн назначен.
+- Миграция в процессе и не закончится сегодня.
+- Случился инцидент, и работа по его фиксу растягивается на несколько сессий.
 
-### Body structure
+### Структура тела
 
-Same frontmatter; same `**Why:**` / `**How to apply:**` body.
+Тот же frontmatter; то же тело со `**Why:**` / `**How to apply:**`.
 
 ```markdown
 ---
 name: Feature freeze 2026-03-05
-description: No non-critical merges after this date; mobile branch cuts
+description: После этой даты не мерджить ничего некритичного; mobile cuts branch
 type: project
 ---
 
-Merge freeze begins 2026-03-05 (mobile team is cutting a release branch on 2026-03-07).
+Заморозка merge'ей с 2026-03-05 (mobile-команда нарезает release branch 2026-03-07).
 
-**Why:** mobile release; bugs frozen into the cut would block their ship.
+**Why:** mobile-релиз; баги, замёрзшие до cut'а, заблокировали бы их шипчик.
 
-**How to apply:** flag any non-critical PR work the user proposes for after 2026-03-05.
-After 2026-03-12 (mobile's tag), this memory expires — delete it then.
+**How to apply:** флагать любую некритичную PR-работу, которую пользователь
+предлагает после 2026-03-05. После 2026-03-12 (mobile тег) эта запись истекает
+— удалить тогда же.
 ```
 
-### Critical rule: absolute dates only
+### Критическое правило: только абсолютные даты
 
-When the user says "next Thursday," translate to `2026-03-05` before saving. Relative
-dates rot the moment the calendar moves on; the memory file outlives the conversation.
+Когда пользователь говорит «следующий четверг», переводи в `2026-03-05` перед сохранением. Относительные даты гниют в момент, когда календарь сдвигается; запись памяти переживает разговор.
 
-### When *not* to use project
+### Когда *не* использовать project
 
-- Architectural facts. → wiki.
-- Repeating user preferences ("they always want X"). → `feedback`.
-- Anything you'd write in a runbook for someone else to follow. → wiki / `Doc/`.
+- Архитектурные факты. → wiki.
+- Повторяющиеся предпочтения пользователя («они всегда хотят X»). → `feedback`.
+- Что-то, что ты бы написал в runbook для другого человека. → wiki / `Doc/`.
 
 ---
 
 ## `user`
 
-**Who the human is.** Their role, their expertise, their goals, what they already
-know, what they're not interested in.
+**Кто человек.** Их роль, их экспертиза, их цели, что они уже знают, что им неинтересно.
 
-### When to write
+### Когда писать
 
-- The user reveals a fact about themselves that should colour future explanations.
-- They mention experience level or domain background.
-- They state a long-term goal that's bigger than any one task.
+- Пользователь раскрывает факт о себе, который должен окрашивать будущие объяснения.
+- Они упоминают опыт или background.
+- Они формулируют долгосрочную цель крупнее любой одной задачи.
 
-### Body structure
+### Структура тела
 
-A factual paragraph. The `**Why:**` and `**How to apply:**` lines are optional here —
-the body is essentially a description of the user.
+Фактический параграф. Поля `**Why:**` и `**How to apply:**` тут необязательны — тело по сути описывает пользователя.
 
 ```markdown
 ---
-name: User profile
-description: Senior backend engineer, new to frontend in this repo
+name: Профиль пользователя
+description: Senior backend-инженер, новичок во фронтенде этого репо
 type: user
 ---
 
-Ten years of Go and Rust. New to React in general and to this project's frontend
-specifically. Frame frontend explanations in terms of backend analogues
-(state = mutex, effect = goroutine, etc.) when it helps. Strong preference for
-"why does this work" over "do this incantation." Skips ahead in tutorials.
+Десять лет Go и Rust. Новичок в React в целом и во фронтенде этого проекта в частности.
+Кодируй фронтенд-объяснения через бэкенд-аналогии (state = mutex, effect = goroutine,
+и т.д.), когда это помогает. Сильное предпочтение «почему это работает» над
+«просто сделай это заклинание». Пропускает вступления в туториалах.
 ```
 
-### When *not* to use user
+### Когда *не* использовать user
 
-- "User said this once" — wait for the pattern.
-- Project-specific role ("they're the backend lead on Project X") — that's `project`.
-- Their preferences about how the agent works → `feedback`.
+- «Пользователь сказал так один раз» — дождись паттерна.
+- Project-specific роль («они бэкенд-лид Project X») — это `project`.
+- Их предпочтения о работе агента → `feedback`.
 
 ---
 
 ## `reference`
 
-**Pointers to external systems.** Where information lives that isn't in this codebase.
+**Указатели на внешние системы.** Где живёт информация, которой нет в этом репо.
 
-### When to write
+### Когда писать
 
-- The user mentions an external dashboard / tracker / wiki and what it's for.
-- You learn that "this kind of bug gets filed in <Linear project>."
-- You learn that "the oncall page that gets paged is <URL>."
+- Пользователь упоминает внешний дашборд / трекер / wiki и для чего он.
+- Ты узнаёшь, что «такой-то баг попадает в <Linear-проект>».
+- Ты узнаёшь, что «oncall пейджится через <URL>».
 
-### Body structure
+### Структура тела
 
 ```markdown
 ---
 name: Pipeline bug tracker
-description: Linear project INGEST — where pipeline bugs land
+description: Linear-проект INGEST — куда попадают баги пайплайна
 type: reference
 ---
 
-Pipeline / ingestion bugs are tracked in Linear project `INGEST`.
+Баги пайплайна / ingestion трекаются в Linear-проекте `INGEST`.
 
-**Why:** prior conversation revealed the team uses Linear for bugs and Slack for
-dev questions; INGEST specifically scopes to the data pipeline.
+**Why:** прошлый разговор показал, что команда использует Linear для багов и Slack
+для dev-вопросов; INGEST скоупится конкретно на data-pipeline.
 
-**How to apply:** when the user asks about a pipeline bug, suggest they look in
-Linear's INGEST project before grepping the codebase.
+**How to apply:** когда пользователь спрашивает о баге пайплайна, предложи
+посмотреть в Linear/INGEST до grep'а кодовой базы.
 ```
 
-### When *not* to use reference
+### Когда *не* использовать reference
 
-- Internal docs in this repo (wiki / runbook). → wiki.
-- Production secrets — these go in your secrets manager, not memory.
-- One-off URLs that won't be useful next week.
-
----
-
-## How they interact
-
-A typical project's `memory/` ends up with roughly:
-
-- 60% `feedback` — most rules of engagement, accumulated over months.
-- 25% `project` — half a dozen current things.
-- 5% `user` — usually one entry, sometimes two.
-- 10% `reference` — pointers to the four or five external systems that matter.
-
-If your distribution is wildly different, look at why. Lots of `project` entries that
-never expire? Probably they should have been `feedback` or wiki articles. Lots of
-`user` entries? You're storing facts there that belong in `feedback`.
+- Внутренние доки в этом репо (wiki / runbook). → wiki.
+- Прод-секреты — они идут в твой secrets manager, не в память.
+- Одноразовые URL, которые не пригодятся через неделю.
 
 ---
 
-## The frontmatter explained
+## Как они взаимодействуют
 
-Every memory file starts with:
+Типичный `memory/` на проекте выходит примерно:
+
+- 60% `feedback` — большинство правил взаимодействия, накопленных за месяцы.
+- 25% `project` — полдюжины актуальных вещей.
+- 5% `user` — обычно одна запись, иногда две.
+- 10% `reference` — указатели на четыре-пять внешних систем, которые имеют значение.
+
+Если твоё распределение сильно отличается — посмотри почему. Много `project`-записей, которые никогда не истекают? Скорее всего они должны были быть `feedback` или статьями wiki. Много `user`-записей? Ты хранишь там факты, которые место в `feedback`.
+
+---
+
+## Frontmatter, разобранный
+
+Каждый файл памяти начинается с:
 
 ```markdown
 ---
-name: Title that reads on its own
-description: One sentence — used to decide relevance in future sessions
+name: Заголовок, читающийся сам по себе
+description: Одно предложение — используется для решения о релевантности в будущих сессиях
 type: feedback | project | user | reference
 ---
 ```
 
-- **`name`** is the human-readable title. Shown in `/learn` confirmation messages and in
-  the index line.
-- **`description`** is the one-liner future Claude reads first. If you can't write a
-  good one, the memory probably isn't crisp enough.
-- **`type`** drives navigation and decay rules.
+- **`name`** — человекочитаемый заголовок. Показывается в подтверждениях `/learn` и в строке индекса.
+- **`description`** — однострочник, который будущий Claude читает первым. Если не можешь написать хороший — запись, скорее всего, недостаточно чёткая.
+- **`type`** — управляет навигацией и правилами decay.
 
-Then the body, with the `**Why:**` / `**How to apply:**` structure for `feedback` and
-`project`. For `user` and `reference`, a factual paragraph is fine.
+Затем тело со структурой `**Why:**` / `**How to apply:**` для `feedback` и `project`. Для `user` и `reference` достаточно фактического параграфа.
 
 ---
 
-## The index line
+## Строка в индексе
 
-After writing a memory file, add a line in `MEMORY.md`:
+После записи файла памяти добавь строку в `MEMORY.md`:
 
 ```markdown
-- [Title](feedback_filename.md) — one-sentence hook, ≤ 150 characters
+- [Заголовок](feedback_filename.md) — однострочник-крючок, ≤ 150 символов
 ```
 
-The whole `MEMORY.md` file is loaded into the LLM's system prompt on every session
-start. Past line ~200 it gets truncated. Each line should let future-Claude decide in
-about a second whether to open the file.
+Весь файл `MEMORY.md` грузится в systemPrompt LLM каждую сессию. После строки ~200 он обрезается. Каждая строка должна позволить будущему Claude за секунду решить, открывать ли файл.
 
-If a hook needs more than 150 characters to make sense, it's actually two memories.
-Split them.
+Если крючку нужно больше 150 символов, чтобы иметь смысл — это фактически две памяти. Раздели.

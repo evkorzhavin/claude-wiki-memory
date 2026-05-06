@@ -1,12 +1,12 @@
 ---
-name: Example project state
-description: One sentence about a current project fact, deadline, or decision
+name: Пример project-записи
+description: Одно предложение о текущем факте проекта, дедлайне или решении
 type: project
 ---
 
-The fact / decision / status, stated plainly.
+Факт / решение / статус, сформулированный прямо.
 
-**Why:** the motivation — usually a constraint, a stakeholder, or a deadline.
+**Why:** мотивация — обычно ограничение, стейкхолдер или дедлайн.
 
-**How to apply:** how this should shape suggestions. Note dates as absolute
-(`2026-04-29`), not relative (`next Thursday`) — the file outlives the conversation.
+**How to apply:** как это должно влиять на предложения. Указывай даты как абсолютные
+(`2026-04-29`), не относительные (`в следующий четверг`) — файл переживает разговор.

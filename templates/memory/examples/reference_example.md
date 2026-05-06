@@ -1,11 +1,11 @@
 ---
-name: Example external reference
-description: Where information lives outside this codebase
+name: Пример внешней ссылки
+description: Где живёт информация вне этой кодовой базы
 type: reference
 ---
 
-Pointer to an external system and its purpose.
+Указатель на внешнюю систему и её назначение.
 
-Examples:
-- "Bug tracker: Linear project `INGEST` — pipeline issues land here."
-- "Oncall dashboard: `grafana.internal/d/api-latency` — what gets paged when latency spikes."
+Примеры:
+- «Bug-трекер: Linear-проект `INGEST` — баги пайплайна попадают сюда».
+- «Oncall-дашборд: `grafana.internal/d/api-latency` — что пейджится при росте latency».

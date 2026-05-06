@@ -1,104 +1,103 @@
-# Example: a minimal project after `install.sh`
+# Пример: минимальный проект после `install.sh`
 
-This is what your project's directory looks like a few minutes after running:
+Так выглядит директория твоего проекта через несколько минут после запуска:
 
 ```bash
 cd ~/code/my-app
-curl -sSL https://raw.githubusercontent.com/evkorzhavin/memory/main/install.sh | bash
+curl -sSL https://raw.githubusercontent.com/evkorzhavin/claude-wiki-memory/main/install.sh | bash
 ```
 
 ```
 my-app/
 ├── .claude/
-│   └── settings.json          ← hooks wired up
+│   └── settings.json          ← хуки прописаны
 ├── knowledge/
-│   ├── index.md               ← edit this first
-│   ├── concepts/              ← (empty — fills in over time)
-│   ├── connections/           ← (empty)
+│   ├── index.md               ← редактируй это первым делом
+│   ├── concepts/              ← (пусто — наполнится со временем)
+│   ├── connections/           ← (пусто)
 │   └── log.md
-├── daily/                     ← (empty — fills as you work)
-└── …your existing project files…
+├── daily/                     ← (пусто — наполнится по мере работы)
+└── …твои существующие файлы проекта…
 ```
 
-## Day 1 — write `index.md` by hand
+## День 1 — пиши `index.md` руками
 
-Replace the scaffold's `knowledge/index.md` with one that describes *your* project:
+Замени scaffold-овский `knowledge/index.md` на тот, что описывает *твой* проект:
 
 ```markdown
 # Wiki — my-app
 
-> Auto-loaded into every Claude Code session.
+> Автоматически загружается в каждую сессию Claude Code.
 
-## Project
+## Проект
 
-my-app is a Next.js + Postgres SaaS. ~30k LOC. Stack: Next.js 14, Drizzle ORM,
-Better Auth. Hosted on Fly.io. ~1200 users.
+my-app — Next.js + Postgres SaaS. ~30k LOC. Стек: Next.js 14, Drizzle ORM,
+Better Auth. Хостинг — Fly.io. ~1200 пользователей.
 
-## Concepts
+## Концепты
 
-- [[architecture]] — Module layout, boundaries between web / worker / db
+- [[architecture]] — Layout модулей, границы web / worker / db
 - [[deployment]] — Fly.io setup, blue-green rollout, rollback
-- [[billing]] — Stripe integration, webhook flow
+- [[billing]] — Stripe интеграция, webhook flow
 - [[testing]] — Vitest + Playwright, CI matrix
 
-## Deep resources
+## Глубокие ресурсы
 
-- `README.md` — public-facing
-- `CLAUDE.md` — agent rules
-- `Doc/runbook-deploy.md` — full deployment runbook
+- `README.md` — публичное описание
+- `CLAUDE.md` — правила агента
+- `Doc/runbook-deploy.md` — полный runbook деплоя
 
-## Last update
+## Последнее обновление
 
-2026-04-29: initial scaffold.
+2026-04-29: первичный scaffold.
 ```
 
-Don't worry that the `[[architecture]]`, `[[deployment]]`, etc. files don't exist
-yet. They'll get created by `compile.py` from your daily logs over the next week.
-For the moment you just need the index to declare what the agent should expect.
+Не переживай, что файлы `[[architecture]]`, `[[deployment]]` и т.д. ещё не существуют.
+Они появятся через `compile.py` из твоих daily-логов в течение следующей недели.
+Пока что нужен только индекс, декларирующий, что должен ожидать агент.
 
-## Day 7 — what you have after a week of work
+## День 7 — что у тебя есть после недели работы
 
 ```
 my-app/
 ├── knowledge/
 │   ├── index.md
 │   ├── concepts/
-│   │   ├── architecture.md       ← created by compile.py from a daily log
+│   │   ├── architecture.md       ← создан compile.py из daily-лога
 │   │   ├── billing.md
 │   │   ├── deployment.md
 │   │   ├── testing.md
-│   │   └── auth-gotchas.md       ← surprise concept, extracted from a debugging session
+│   │   └── auth-gotchas.md       ← неожиданная концепция, извлечена из debugging-сессии
 │   ├── connections/
-│   │   └── auth-billing-userid.md  ← cross-cutting issue compile.py noticed
-│   └── log.md                    ← audit trail of compiles
+│   │   └── auth-billing-userid.md  ← cross-cutting проблема, замеченная compile.py
+│   └── log.md                    ← аудит-трейл компиляций
 ├── daily/
-│   ├── 2026-04-23.md             ← raw transcripts, post-flush
+│   ├── 2026-04-23.md             ← сырые транскрипты после flush
 │   ├── 2026-04-24.md
 │   └── …
 └── reports/
-    └── lint-2026-04-29.md        ← health check from `python3 ~/.claude/memory-scripts/lint.py`
+    └── lint-2026-04-29.md        ← health check от `python3 ~/.claude/memory-scripts/lint.py`
 ```
 
-You did almost nothing for this. You opened sessions, you worked, you closed them.
-The system listened, and at the boundaries (and at 22:00 each night) it consolidated.
+Ты для этого почти ничего не делал. Открывал сессии, работал, закрывал. Система слушала,
+и на границах (плюс в 22:00 каждую ночь) консолидировала.
 
-## Day 30 — what to actually do
+## День 30 — что реально стоит делать
 
-By now you've noticed:
-- A few articles in `concepts/` are slightly wrong because the LLM misread something.
-  Open them, fix them, commit.
-- Your `index.md` doesn't list a few useful articles that compile created. Add them.
-- One article is a stub. Either flesh it out or delete it.
+К этому моменту ты заметишь:
+- Несколько статей в `concepts/` слегка неправильные, потому что LLM что-то прочитал криво.
+  Открой их, поправь, закоммить.
+- Твой `index.md` не упоминает несколько полезных статей, которые создал compile. Добавь их.
+- Одна статья — стаб. Либо раскрой, либо удали.
 
-Run `python3 ~/.claude/memory-scripts/lint.py --structural-only` and triage the
-issues. The system maintains shape; you maintain truth.
+Запусти `python3 ~/.claude/memory-scripts/lint.py --structural-only` и разбери проблемы.
+Система держит форму; ты держишь правду.
 
-## Auto-memory (`~/.claude/projects/<id>/memory/`) — separate
+## Auto-memory (`~/.claude/projects/<id>/memory/`) — отдельно
 
-The auto-memory layer is per-machine and not in this directory tree. As you work,
-Claude Code's harness will accumulate `feedback_*.md` and `project_*.md` files there
-based on your `/learn` invocations and the harness's own auto-write decisions.
+Слой auto-memory — per-machine и не в этом дереве. По мере работы харнес Claude Code
+будет накапливать там `feedback_*.md` и `project_*.md` файлы — на основе твоих вызовов
+`/learn` и собственных решений харнеса.
 
-You don't manage that directory directly the way you manage `knowledge/`. You write to
-it via `/learn` or by hand, and the harness loads `MEMORY.md` automatically on every
-session.
+Этой директорией ты не управляешь так же, как управляешь `knowledge/`. Пишешь в неё через
+`/learn` или руками, и харнес автоматически грузит `MEMORY.md` каждую сессию.

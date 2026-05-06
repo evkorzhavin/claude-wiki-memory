@@ -1,13 +1,13 @@
 ---
-name: Example feedback rule
-description: Short single-sentence summary that helps future-you decide if this is relevant
+name: Пример правила feedback
+description: Однострочное саммари, помогающее будущему-тебе решить, релевантно ли это
 type: feedback
 ---
 
-State the rule itself in one sentence. Make it actionable.
+Сформулируй само правило в одном предложении. Сделай его actionable.
 
-**Why:** the reason — usually a past incident or strong preference. This lets future
-Claude judge edge cases instead of mechanically obeying.
+**Why:** причина — обычно прошлый инцидент или сильное предпочтение. Это позволяет
+будущему Claude судить о граничных случаях, а не механически подчиняться.
 
-**How to apply:** when this rule kicks in. "Whenever I'm about to X" / "in the Y area" /
-"only for the Z subsystem".
+**How to apply:** когда правило применимо. «Когда я вот-вот сделаю X» / «в области Y» /
+«только для подсистемы Z».
